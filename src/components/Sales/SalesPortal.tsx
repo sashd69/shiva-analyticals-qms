@@ -274,6 +274,14 @@ const SalesPortal: React.FC = () => {
     }
   };
 
+  const handleDeleteContact = (contact: CustomerContact) => {
+    const remaining = contacts.filter(c => c.id !== contact.id);
+    setContacts(remaining);
+    // Saved here too: the auto-save effect skips empty lists
+    saveContacts(remaining);
+    showSuccess('Contact Removed', `${contact.customerName} has been removed`);
+  };
+
   const handleDeleteQuote = async (quote: any) => {
     try {
       // In a real app, this would make an API call
@@ -503,6 +511,7 @@ const SalesPortal: React.FC = () => {
             onCreateContact={handleCreateContact}
             onEditContact={handleEditContact}
             onViewContact={handleViewContact}
+            onDeleteContact={handleDeleteContact}
           />
         );
       case 'quotes':

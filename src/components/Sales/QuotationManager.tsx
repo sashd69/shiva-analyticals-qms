@@ -13,7 +13,9 @@ import {
   Clock,
   Save,
   History,
-  Paperclip
+  Paperclip,
+  FileText,
+  Trash2
 } from 'lucide-react';
 import { Quote, QuoteStatus } from '../../types';
 import { downloadQuotePDF } from '../../utils/pdfGenerator';
@@ -321,6 +323,19 @@ const QuotationManager: React.FC<QuotationManagerProps> = ({
                 >
                   <Download className="h-4 w-4" />
                 </button>
+                {onDeleteQuote && (
+                  <button
+                    onClick={() => {
+                      if (window.confirm(`Remove quotation ${quote.id}? This cannot be undone.`)) {
+                        onDeleteQuote(quote);
+                      }
+                    }}
+                    className="p-2 text-gray-600 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
+                    title="Remove Quote"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                )}
               </div>
             </div>
           </div>

@@ -10,7 +10,8 @@ import {
   ChevronRight,
   Filter,
   Edit,
-  Eye
+  Eye,
+  Trash2
 } from 'lucide-react';
 import { CustomerContact, ProgressStatus } from '../../types';
 import { contactService } from '../../services/database';
@@ -21,13 +22,15 @@ interface ContactLogProps {
   onCreateContact: () => void;
   onEditContact: (contact: CustomerContact) => void;
   onViewContact: (contact: CustomerContact) => void;
+  onDeleteContact: (contact: CustomerContact) => void;
 }
 
 const ContactLog: React.FC<ContactLogProps> = ({
   contacts,
   onCreateContact,
   onEditContact,
-  onViewContact
+  onViewContact,
+  onDeleteContact
 }) => {
   const { state } = useAuth();
   const [loading, setLoading] = useState(true);
@@ -376,6 +379,18 @@ const ContactLog: React.FC<ContactLogProps> = ({
               >
                 <Edit className="h-4 w-4 mr-2" />
                 Edit Contact
+              </button>
+              <button
+                onClick={() => {
+                  if (window.confirm(`Remove contact ${contact.customerName}? This cannot be undone.`)) {
+                    onDeleteContact(contact);
+                  }
+                }}
+                className="border border-red-200 text-red-600 hover:bg-red-50 py-2 px-3 rounded-lg flex items-center justify-center transition-colors duration-200"
+                title="Remove Contact"
+                aria-label="Remove Contact"
+              >
+                <Trash2 className="h-4 w-4" />
               </button>
             </div>
           </div>
