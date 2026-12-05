@@ -1,33 +1,33 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { NotificationData } from '../components/Common/Notification';
 
 export const useNotifications = () => {
   const [notifications, setNotifications] = useState<NotificationData[]>([]);
 
-  const addNotification = (notification: Omit<NotificationData, 'id'>) => {
+  const addNotification = useCallback((notification: Omit<NotificationData, 'id'>) => {
     const id = Date.now().toString();
     setNotifications(prev => [...prev, { ...notification, id }]);
-  };
+  }, []);
 
-  const removeNotification = (id: string) => {
+  const removeNotification = useCallback((id: string) => {
     setNotifications(prev => prev.filter(n => n.id !== id));
-  };
+  }, []);
 
-  const showSuccess = (title: string, message?: string) => {
+  const showSuccess = useCallback((title: string, message?: string) => {
     addNotification({ type: 'success', title, message });
-  };
+  }, [addNotification]);
 
-  const showError = (title: string, message?: string) => {
+  const showError = useCallback((title: string, message?: string) => {
     addNotification({ type: 'error', title, message });
-  };
+  }, [addNotification]);
 
-  const showWarning = (title: string, message?: string) => {
+  const showWarning = useCallback((title: string, message?: string) => {
     addNotification({ type: 'warning', title, message });
-  };
+  }, [addNotification]);
 
-  const showInfo = (title: string, message?: string) => {
+  const showInfo = useCallback((title: string, message?: string) => {
     addNotification({ type: 'info', title, message });
-  };
+  }, [addNotification]);
 
   return {
     notifications,

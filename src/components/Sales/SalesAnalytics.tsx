@@ -42,10 +42,14 @@ const SalesAnalytics: React.FC<SalesAnalyticsProps> = ({ metrics, onExportReport
     percentage: ((count / metrics.totalContacts) * 100).toFixed(1)
   }));
 
+  // Share of all contacts at each stage; safe when a stage is empty
+  const shareOfContacts = (count: number) =>
+    metrics.totalContacts > 0 ? (count / metrics.totalContacts) * 100 : 0;
+
   const conversionFunnelData = [
-    { stage: 'Initial Calls', count: metrics.progressBreakdown.initial_call, rate: 100 },
-    { stage: 'Meetings', count: metrics.progressBreakdown.offline_meeting, rate: (metrics.progressBreakdown.offline_meeting / metrics.progressBreakdown.initial_call * 100) },
-    { stage: 'Quotations', count: metrics.progressBreakdown.quotation_phase, rate: (metrics.progressBreakdown.quotation_phase / metrics.progressBreakdown.initial_call * 100) },
+    { stage: 'Initial Calls', count: metrics.progressBreakdown.initial_call, rate: shareOfContacts(metrics.progressBreakdown.initial_call) },
+    { stage: 'Meetings', count: metrics.progressBreakdown.offline_meeting, rate: shareOfContacts(metrics.progressBreakdown.offline_meeting) },
+    { stage: 'Quotations', count: metrics.progressBreakdown.quotation_phase, rate: shareOfContacts(metrics.progressBreakdown.quotation_phase) },
     { stage: 'Closed Won', count: metrics.progressBreakdown.closed_won, rate: metrics.conversionRate }
   ];
 
