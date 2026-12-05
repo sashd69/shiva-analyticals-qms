@@ -68,17 +68,17 @@ const Notification: React.FC<NotificationProps> = ({ notification, onClose }) =>
 
   return (
     <div
-      className={`fixed top-4 right-4 z-50 transition-all duration-300 transform ${
+      className={`pointer-events-auto transition-all duration-300 transform ${
         isExiting ? 'translate-x-full opacity-0' : 'translate-x-0 opacity-100'
       }`}
     >
-      <div className={`max-w-sm w-full border rounded-lg shadow-lg ${getBackgroundColor()}`}>
+      <div className={`w-full border rounded-lg shadow-lg ${getBackgroundColor()}`}>
         <div className="p-4">
           <div className="flex items-start">
             <div className="flex-shrink-0">
               {getIcon()}
             </div>
-            <div className="ml-3 w-0 flex-1">
+            <div className="ml-3 min-w-0 flex-1 break-words">
               <p className="text-sm font-medium text-gray-900">
                 {notification.title}
               </p>
@@ -113,7 +113,7 @@ export const NotificationContainer: React.FC<NotificationContainerProps> = ({
   onClose 
 }) => {
   return (
-    <div className="fixed top-0 right-0 z-50 p-4 space-y-2">
+    <div className="pointer-events-none fixed top-4 right-4 z-[60] w-96 max-w-[calc(100vw-2rem)] space-y-2">
       {notifications.map((notification) => (
         <Notification
           key={notification.id}
