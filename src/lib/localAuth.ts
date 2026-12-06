@@ -1,6 +1,7 @@
 import { generateUuidV4 } from '../utils/uuid';
 import { User, UserRole, Department } from '../types';
 import { clearAllData } from '../utils/localStorage';
+import { api, apiEnabled, setApiToken } from '../services/api';
 
 // Mock users for local authentication
 const mockUsers = [
@@ -128,6 +129,36 @@ const AUTH_USER_KEY = 'analytica_auth_user';
 export const localAuth = {
   // Sign in with email and password
   async signIn(email: string, password: string) {
+    // With the C# API configured, sign in against the SQL Server users table instead of the mock list
+    if (apiEnabled) {
+      try {
+        const result = await api.login(email.trim(), password);
+        if (!result) return { success: false, error: 'Invalid email or password' };
+        const expiresAt = new Date();
+        expiresAt.setMinutes(expiresAt.getMinutes() + 30);
+        const apiUser: User = {
+          id: result.user.id,
+          username: result.user.email.split('@')[0],
+          email: result.user.email,
+          firstName: result.user.firstName,
+          lastName: result.user.lastName,
+          role: result.user.role as UserRole,
+          department: result.user.department,
+          departmentId: result.user.departmentId,
+          isActive: true,
+          createdAt: new Date().toISOString(),
+          permissions: [],
+          isFirstLogin: false
+        };
+        setApiToken(result.token);
+        localStorage.setItem(AUTH_TOKEN_KEY, JSON.stringify({ token: result.token, expiresAt: expiresAt.toISOString() }));
+        localStorage.setItem(AUTH_USER_KEY, JSON.stringify(apiUser));
+        return { success: true, user: apiUser, token: result.token };
+      } catch {
+        return { success: false, error: 'Cannot reach the API server' };
+      }
+    }
+
     // Find user by email
     console.log('Attempting login with:', email);
     console.log('Available users:', mockUsers.map(u => u.email));
@@ -179,6 +210,7 @@ export const localAuth = {
   async signOut() {
     localStorage.removeItem(AUTH_TOKEN_KEY);
     localStorage.removeItem(AUTH_USER_KEY);
+    setApiToken(null);
     // Clear all application data when signing out
     clearAllData();
     return { success: true };

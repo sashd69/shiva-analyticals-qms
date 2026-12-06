@@ -29,6 +29,7 @@ import { useNotifications } from '../../hooks/useNotifications';
 import { downloadQuotePDF } from '../../utils/pdfGenerator';
 import { mockMetrics, mockContacts } from '../../data/salesMockData';
 import { CustomerContact } from '../../types';
+import { api, apiEnabled } from '../../services/api';
 import { saveQuotes, loadQuotes, saveContacts, loadContacts, getLastSavedTime } from '../../utils/localStorage';
 
 const SalesPortal: React.FC = () => {
@@ -45,6 +46,7 @@ const SalesPortal: React.FC = () => {
   const [currentTimeframe, setCurrentTimeframe] = useState<'weekly' | 'monthly' | 'quarterly' | 'annual'>('monthly');
   const [timeframeData, setTimeframeData] = useState(mockMetrics);
   const [lastSaved, setLastSaved] = useState<string | null>(null);
+  const [dbReady, setDbReady] = useState(false);
   const { notifications, removeNotification, showSuccess, showError } = useNotifications();
 
   // Check if department is selected
@@ -65,6 +67,21 @@ const SalesPortal: React.FC = () => {
   // Fetch data from Supabase
   useEffect(() => {
     const fetchData = async () => {
+      // With the C# API configured, the SQL Server database is the source of truth
+      if (apiEnabled) {
+        try {
+          const [dbContacts, dbQuotes] = await Promise.all([api.getContacts(), api.getQuotes()]);
+          if (dbContacts.length > 0 || dbQuotes.length > 0) {
+            setContacts(dbContacts);
+            setQuotes(dbQuotes);
+            setDbReady(true);
+            return;
+          }
+        } catch (error) {
+          console.error('Could not reach the database API, using browser storage:', error);
+        }
+      }
+
       // Try to load data from localStorage first
       const savedContacts = loadContacts();
       const savedQuotes = loadQuotes();
@@ -103,6 +120,8 @@ const SalesPortal: React.FC = () => {
         console.error('Error fetching data:', error);
         showError('Data Loading Error', 'Failed to load your sales data');
       }
+      // First visit with an empty database: the sample data above gets saved to it
+      if (apiEnabled) setDbReady(true);
     };
     
     if (state.isAuthenticated) {
@@ -123,6 +142,17 @@ const SalesPortal: React.FC = () => {
     const newLastSaved = new Date().toISOString();
     setLastSaved(newLastSaved);
   }, [contacts, quotes]);
+
+  // Save to SQL Server shortly after each change (one write for a burst of edits)
+  useEffect(() => {
+    if (!apiEnabled || !dbReady) return;
+    const timer = setTimeout(() => {
+      Promise.all([api.saveContacts(contacts), api.saveQuotes(quotes)]).catch(error =>
+        console.error('Could not save to the database:', error)
+      );
+    }, 600);
+    return () => clearTimeout(timer);
+  }, [contacts, quotes, dbReady]);
 
   const handleCreateContact = () => {
     setShowNewContactForm(true);
@@ -565,7 +595,7 @@ const SalesPortal: React.FC = () => {
           {/* Last Saved Indicator */}
           {lastSaved && (
             <div className="fixed bottom-4 right-4 bg-gray-800 text-white px-3 py-1 rounded-lg text-xs opacity-70">
-              Last saved: {new Date(lastSaved).toLocaleTimeString()}
+              {apiEnabled ? 'Saved to SQL Server' : 'Last saved'}: {new Date(lastSaved).toLocaleTimeString()}
             </div>
           )}
           
