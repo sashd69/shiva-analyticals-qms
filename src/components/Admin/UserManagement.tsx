@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useDepartments } from '../../hooks/useDepartments';
 import { 
   Search, 
   Filter, 
@@ -54,13 +55,7 @@ const UserManagement: React.FC<UserManagementProps> = ({
     password: ''
   });
 
-  const departments = [
-    'Food and agriculture',
-    'Ores and minerals',
-    'Materials',
-    'Environmental',
-    'Pharmaceutical'
-  ];
+  const departments = useDepartments();
 
   const roles = [
     { value: 'sales', label: 'Sales Employee' },

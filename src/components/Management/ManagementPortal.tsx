@@ -26,6 +26,7 @@ import Header from '../Layout/Header';
 import { NotificationContainer } from '../Common/Notification';
 import { useNotifications } from '../../hooks/useNotifications';
 import { api, apiEnabled } from '../../services/api';
+import { useDepartments } from '../../hooks/useDepartments';
 
 import TargetManagement from './TargetManagement';
 import TargetReporting from './TargetReporting';
@@ -81,13 +82,7 @@ const ManagementPortal: React.FC = () => {
     }
   }, [state.user, state.selectedDepartment, requireDepartmentSelection]);
 
-  const departments = [
-    'Food and agriculture',
-    'Ores and minerals',
-    'Materials',
-    'Environmental',
-    'Pharmaceutical'
-  ];
+  const departments = useDepartments();
 
   const menuItems = [
     { id: 'dashboard', label: 'Dashboard', icon: Home },

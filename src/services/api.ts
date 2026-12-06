@@ -103,6 +103,13 @@ export const api = {
     request<any>(`/api/targets/${encodeURIComponent(id)}/personal`, send('PUT', { month, amount })),
   getSalesStaff: () => request<any[]>('/api/management/sales-staff'),
 
+  getDepartments: () => request<string[]>('/api/departments'),
+  adminDepartments: () => request<any[]>('/api/admin/departments'),
+  adminCreateDepartment: (d: any) => request<any>('/api/admin/departments', send('POST', d)),
+  adminUpdateDepartment: (id: string, d: any) => request<any>(`/api/admin/departments/${encodeURIComponent(id)}`, send('PUT', d)),
+  adminSettings: () => request<any[]>('/api/admin/settings'),
+  adminUpdateSetting: (key: string, value: string) => request<any>(`/api/admin/settings/${encodeURIComponent(key)}`, send('PUT', { value })),
+
   getTests: () => request<any[]>('/api/tests'),
   getSalesMetrics: (period: string) => request<any>(`/api/sales/metrics?period=${period}`)
 };

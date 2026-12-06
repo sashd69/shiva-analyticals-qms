@@ -185,7 +185,7 @@ const AdminPortal: React.FC = () => {
                       <div className="font-medium text-gray-900">{a.action}</div>
                       <div className="text-sm text-gray-600">{a.user} · {a.module}</div>
                     </div>
-                    <div className="text-xs text-gray-500">{new Date(a.at + 'Z').toLocaleTimeString()}</div>
+                    <div className="text-xs text-gray-500">{new Date(a.at).toLocaleTimeString()}</div>
                   </div>
                 ))}
               </div>
@@ -311,24 +311,6 @@ const AdminPortal: React.FC = () => {
           />
         );
       case 'departments':
-        if (apiEnabled) {
-          return (
-            <div className="space-y-6">
-              <div>
-                <h1 className="text-2xl font-bold text-gray-900">Departments</h1>
-                <p className="text-gray-600 mt-1">The five laboratory departments and how many people are working in each</p>
-              </div>
-              <div className="bg-white rounded-xl border border-gray-200 p-6 space-y-3">
-                {(overview?.departments ?? []).map((d: any) => (
-                  <div key={d.name} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
-                    <div className="font-medium text-gray-900">{d.name}</div>
-                    <div className="text-sm text-gray-600">{d.users} active sales staff</div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          );
-        }
         return (
           <DepartmentManagement onShowNotification={showNotification} />
         );
@@ -349,7 +331,7 @@ const AdminPortal: React.FC = () => {
                         <td className="py-3 text-gray-900">{u.email}</td>
                         <td className="py-3 text-gray-900 capitalize">{u.role}</td>
                         <td className="py-3"><span className={`px-2 py-1 rounded-full text-xs font-medium ${u.isActive ? 'bg-green-100 text-green-800' : 'bg-gray-200 text-gray-700'}`}>{u.isActive ? 'Active' : 'Disabled'}</span></td>
-                        <td className="py-3 text-gray-600 text-sm">{u.lastLogin ? new Date(u.lastLogin + 'Z').toLocaleString() : 'Never'}</td>
+                        <td className="py-3 text-gray-600 text-sm">{u.lastLogin ? new Date(u.lastLogin).toLocaleString() : 'Never'}</td>
                         <td className="py-3 text-right">
                           <button
                             className="text-blue-600 hover:underline text-sm"
@@ -373,31 +355,6 @@ const AdminPortal: React.FC = () => {
           <EmployeeLoginTable />
         );
       case 'system':
-        if (apiEnabled) {
-          return (
-            <div className="space-y-6">
-              <div>
-                <h1 className="text-2xl font-bold text-gray-900">System Configuration</h1>
-                <p className="text-gray-600 mt-1">Rules the server enforces</p>
-              </div>
-              <div className="bg-white rounded-xl border border-gray-200 p-6 space-y-3">
-                {[
-                  ['Sign-in token lifetime', '8 hours'],
-                  ['Minimum password length', '8 characters'],
-                  ['Password storage', 'PBKDF2-SHA256, 100,000 iterations, random salt'],
-                  ['Self-service sign-up roles', 'Sales and Support'],
-                  ['Tax applied on quotations', 'CGST 9% + SGST 9%, IGST 18%, or LUT 0%'],
-                  ['Database', 'SQL Server']
-                ].map(([k, v]) => (
-                  <div key={k} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
-                    <div className="font-medium text-gray-900">{k}</div>
-                    <div className="text-sm text-gray-600">{v}</div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          );
-        }
         return (
           <SystemConfiguration onShowNotification={showNotification} />
         );
@@ -468,7 +425,7 @@ const AdminPortal: React.FC = () => {
                     )}
                     {apiEnabled && audit.map(row => (
                       <tr key={row.id} className="border-b border-gray-100 hover:bg-gray-50">
-                        <td className="py-3 px-4 text-gray-900 whitespace-nowrap">{new Date(row.timestamp + 'Z').toLocaleString()}</td>
+                        <td className="py-3 px-4 text-gray-900 whitespace-nowrap">{new Date(row.timestamp).toLocaleString()}</td>
                         <td className="py-3 px-4 text-gray-900">{row.userEmail}</td>
                         <td className="py-3 px-4 text-gray-900">{row.action}{row.details ? <span className="text-gray-500"> · {row.details}</span> : null}</td>
                         <td className="py-3 px-4 text-gray-900">{row.module}</td>

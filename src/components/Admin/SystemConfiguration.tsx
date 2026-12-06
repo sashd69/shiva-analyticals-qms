@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   Settings, 
   Save, 
@@ -14,6 +14,7 @@ import {
   AlertCircle
 } from 'lucide-react';
 import { SystemConfig } from '../../types';
+import { api, apiEnabled } from '../../services/api';
 
 interface SystemConfigurationProps {
   onShowNotification: (type: string, title: string, message?: string) => void;
@@ -21,7 +22,7 @@ interface SystemConfigurationProps {
 
 const SystemConfiguration: React.FC<SystemConfigurationProps> = ({ onShowNotification }) => {
   // Mock system configurations
-  const [configs, setConfigs] = useState<SystemConfig[]>([
+  const [configs, setConfigs] = useState<SystemConfig[]>(apiEnabled ? [] : [
     {
       id: '1',
       key: 'session_timeout',
@@ -112,6 +113,11 @@ const SystemConfiguration: React.FC<SystemConfigurationProps> = ({ onShowNotific
     }
   ]);
 
+  useEffect(() => {
+    if (apiEnabled) api.adminSettings().then(setConfigs as any)
+      .catch(() => onShowNotification('error', 'Could not load settings', 'Check that the server is running.'));
+  }, []);
+
   const [editingConfig, setEditingConfig] = useState<string | null>(null);
   const [tempValue, setTempValue] = useState('');
   const [showConfirmDialog, setShowConfirmDialog] = useState(false);
@@ -163,11 +169,11 @@ const SystemConfiguration: React.FC<SystemConfigurationProps> = ({ onShowNotific
         break;
     }
 
-    // Special validations
-    if (config.key === 'session_timeout' && Number(value) < 5) {
+    // Special validations (prototype only: the server checks each setting's own limits)
+    if (!apiEnabled && config.key === 'session_timeout' && Number(value) < 5) {
       newErrors[config.id] = 'Session timeout must be at least 5 minutes';
     }
-    if (config.key === 'max_file_size' && Number(value) > 100) {
+    if (!apiEnabled && config.key === 'max_file_size' && Number(value) > 100) {
       newErrors[config.id] = 'Max file size cannot exceed 100 MB';
     }
 
@@ -192,7 +198,7 @@ const SystemConfiguration: React.FC<SystemConfigurationProps> = ({ onShowNotific
     if (!validateValue(config, tempValue)) return;
 
     // Show confirmation for critical settings
-    const criticalSettings = ['maintenance_mode', 'session_timeout', 'backup_frequency'];
+    const criticalSettings = apiEnabled ? ['auth.allowSelfSignup'] : ['maintenance_mode', 'session_timeout', 'backup_frequency'];
     if (criticalSettings.includes(config.key)) {
       setConfigToUpdate(config);
       setShowConfirmDialog(true);
@@ -202,6 +208,24 @@ const SystemConfiguration: React.FC<SystemConfigurationProps> = ({ onShowNotific
   };
 
   const saveConfig = async (config: SystemConfig) => {
+    if (apiEnabled) {
+      setIsLoading(true);
+      try {
+        const saved = await api.adminUpdateSetting(config.key, tempValue);
+        setConfigs(prev => prev.map(c => (c.key === saved.key ? saved : c)));
+        onShowNotification('success', 'Setting Updated', `${config.description} is now ${saved.value}`);
+        setEditingConfig(null);
+        setTempValue('');
+        setConfigToUpdate(null);
+        setShowConfirmDialog(false);
+      } catch (error) {
+        onShowNotification('error', 'Could not save the setting', error instanceof Error ? error.message : undefined);
+      } finally {
+        setIsLoading(false);
+      }
+      return;
+    }
+
     setIsLoading(true);
     try {
       await new Promise(resolve => setTimeout(resolve, 1000)); // Simulate API call
@@ -236,6 +260,10 @@ const SystemConfiguration: React.FC<SystemConfigurationProps> = ({ onShowNotific
   };
 
   const resetToDefaults = async () => {
+    if (apiEnabled) {
+      onShowNotification('info', 'Not available', 'Change a setting individually; each one is checked against its own limits.');
+      return;
+    }
     const confirmed = window.confirm('Are you sure you want to reset all configurations to default values? This action cannot be undone.');
     if (!confirmed) return;
 

@@ -2,6 +2,13 @@ import React, { createContext, useContext, useReducer, useEffect } from 'react';
 import { localAuth } from '../lib/localAuth';
 import { User, UserRole, Department } from '../types';
 import DepartmentSelector from '../components/Auth/DepartmentSelector';
+import { useDepartments } from '../hooks/useDepartments';
+
+// Mounted only after sign-in, so the department list can be fetched from the server
+const ConnectedDepartmentSelector: React.FC<{ onSelectDepartment: (d: string) => void }> = ({ onSelectDepartment }) => {
+  const departments = useDepartments();
+  return <DepartmentSelector onSelectDepartment={onSelectDepartment} availableDepartments={departments} />;
+};
 
 interface AuthState {
   user: User | null;
@@ -272,10 +279,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       selectDepartment
     }}>
       {state.requireDepartmentSelection ? (
-        <DepartmentSelector
-          onSelectDepartment={selectDepartment}
-          availableDepartments={['Food and agriculture', 'Ores and minerals', 'Materials', 'Environmental', 'Pharmaceutical']}
-        />
+        <ConnectedDepartmentSelector onSelectDepartment={selectDepartment} />
       ) : (
         children
       )}

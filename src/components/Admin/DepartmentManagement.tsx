@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   Search, 
   Plus, 
@@ -13,6 +13,7 @@ import {
   AlertCircle
 } from 'lucide-react';
 import Breadcrumb from '../Layout/Breadcrumb';
+import { api, apiEnabled } from '../../services/api';
 
 interface Department {
   id: string;
@@ -31,7 +32,11 @@ interface DepartmentManagementProps {
 
 const DepartmentManagement: React.FC<DepartmentManagementProps> = ({ onShowNotification }) => {
   // Mock departments data
-  const [departments, setDepartments] = useState<Department[]>([
+  const loadDepartments = () => api.adminDepartments().then(setDepartments as any)
+    .catch(() => onShowNotification('error', 'Could not load departments', 'Check that the server is running.'));
+  useEffect(() => { if (apiEnabled) loadDepartments(); }, []);
+
+  const [departments, setDepartments] = useState<Department[]>(apiEnabled ? [] : [
     {
       id: '1',
       name: 'Food and agriculture',
@@ -163,6 +168,22 @@ const DepartmentManagement: React.FC<DepartmentManagementProps> = ({ onShowNotif
   const handleCreateDepartment = async () => {
     if (!validateForm()) return;
 
+    if (apiEnabled) {
+      setIsLoading(true);
+      try {
+        await api.adminCreateDepartment(formData);
+        await loadDepartments();
+        onShowNotification('success', 'Department Created', `Department "${formData.name}" has been created`);
+        setShowCreateForm(false);
+        resetForm();
+      } catch (error) {
+        onShowNotification('error', 'Could not create department', error instanceof Error ? error.message : undefined);
+      } finally {
+        setIsLoading(false);
+      }
+      return;
+    }
+
     setIsLoading(true);
     try {
       await new Promise(resolve => setTimeout(resolve, 1000)); // Simulate API call
@@ -189,6 +210,23 @@ const DepartmentManagement: React.FC<DepartmentManagementProps> = ({ onShowNotif
   const handleUpdateDepartment = async () => {
     if (!selectedDepartment || !validateForm()) return;
 
+    if (apiEnabled) {
+      setIsLoading(true);
+      try {
+        await api.adminUpdateDepartment(selectedDepartment.id, formData);
+        await loadDepartments();
+        onShowNotification('success', 'Department Updated', `Department "${formData.name}" has been updated`);
+        setShowEditForm(false);
+        setSelectedDepartment(null);
+        resetForm();
+      } catch (error) {
+        onShowNotification('error', 'Could not update department', error instanceof Error ? error.message : undefined);
+      } finally {
+        setIsLoading(false);
+      }
+      return;
+    }
+
     setIsLoading(true);
     try {
       await new Promise(resolve => setTimeout(resolve, 1000)); // Simulate API call
@@ -212,6 +250,23 @@ const DepartmentManagement: React.FC<DepartmentManagementProps> = ({ onShowNotif
 
   const handleDeleteDepartment = async () => {
     if (!selectedDepartment) return;
+
+    // With the server, a department is switched off rather than deleted, so its history stays intact
+    if (apiEnabled) {
+      setIsLoading(true);
+      try {
+        await api.adminUpdateDepartment(selectedDepartment.id, { isActive: false });
+        await loadDepartments();
+        onShowNotification('success', 'Department Deactivated', `"${selectedDepartment.name}" no longer accepts new work. Its history is kept.`);
+      } catch (error) {
+        onShowNotification('error', 'Could not deactivate department', error instanceof Error ? error.message : undefined);
+      } finally {
+        setIsLoading(false);
+        setShowDeleteConfirm(false);
+        setSelectedDepartment(null);
+      }
+      return;
+    }
 
     // Check for dependencies
     if (selectedDepartment.employeeCount > 0) {
@@ -395,6 +450,7 @@ const DepartmentManagement: React.FC<DepartmentManagementProps> = ({ onShowNotif
                   </label>
                   <input
                     type="text"
+                    disabled={apiEnabled && showEditForm}
                     value={formData.name}
                     onChange={(e) => setFormData(prev => ({ ...prev, name: e.target.value }))}
                     className={`w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent ${
