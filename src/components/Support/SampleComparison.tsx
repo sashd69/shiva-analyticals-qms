@@ -27,7 +27,13 @@ interface SampleComparisonData {
   notes?: string;
 }
 
-const SampleComparison: React.FC = () => {
+interface SampleComparisonProps {
+  /** Real quotations and sample history from the server; when omitted the prototype list is shown */
+  quotes?: any[];
+  samples?: { quoteId: string; sampleRecords: { samplesReceived?: number; dateReceived?: string; notes?: string }[] }[];
+}
+
+const SampleComparison: React.FC<SampleComparisonProps> = ({ quotes, samples }) => {
   const { state } = useAuth();
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
@@ -92,7 +98,30 @@ const SampleComparison: React.FC = () => {
     'Pharmaceutical'
   ];
 
-  const filteredData = mockData.filter(item => {
+  // Quoted vs received, per quotation that has samples recorded against it
+  const realData: SampleComparisonData[] | null = quotes && samples
+    ? samples.flatMap(history => {
+        const quote = quotes.find(q => q.id === history.quoteId);
+        if (!quote) return [];
+        const quotedSamples = (quote.tests ?? []).reduce((sum: number, t: any) => sum + (t.quantity || 0), 0);
+        const actualSamples = history.sampleRecords.reduce((sum, r) => sum + (r.samplesReceived || 0), 0);
+        const quotedValue = quote.totalAmount || 0;
+        const actualValue = quotedSamples > 0 ? Math.round((quotedValue * actualSamples) / quotedSamples) : 0;
+        const discrepancyPercentage = quotedSamples > 0 ? Math.round(((actualSamples - quotedSamples) / quotedSamples) * 1000) / 10 : 0;
+        const size = Math.abs(discrepancyPercentage);
+        const dates = history.sampleRecords.map(r => r.dateReceived).filter(Boolean).sort();
+        return [{
+          quoteId: quote.id,
+          customerName: quote.customerName,
+          quotedSamples, actualSamples, quotedValue, actualValue, discrepancyPercentage,
+          status: size <= 10 ? 'normal' : size <= 25 ? 'warning' : 'critical',
+          dateReceived: dates[dates.length - 1] || '',
+          notes: history.sampleRecords.map(r => r.notes).filter(Boolean).join('; ') || undefined
+        } as SampleComparisonData];
+      })
+    : null;
+
+  const filteredData = (realData ?? mockData).filter(item => {
     const matchesSearch = item.customerName.toLowerCase().includes(searchTerm.toLowerCase()) ||
                          item.quoteId.toLowerCase().includes(searchTerm.toLowerCase());
     const matchesStatus = statusFilter === 'all' || item.status === statusFilter;

@@ -22,6 +22,8 @@ interface SampleAnalysisProps {
   samples: SampleHistory[];
   department: string;
   contacts?: any[];
+  /** Real quotations from the server; when omitted the prototype sample quote is used */
+  quotes?: any[];
   onSaveSampleDetails: (quoteId: string, sampleData: Omit<SampleRecord, 'id' | 'createdAt' | 'updatedAt'>) => void;
 }
 
@@ -29,6 +31,7 @@ const SampleAnalysis: React.FC<SampleAnalysisProps> = ({
   samples,
   department,
   contacts = [],
+  quotes,
   onSaveSampleDetails,
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
@@ -106,8 +109,10 @@ const SampleAnalysis: React.FC<SampleAnalysisProps> = ({
     }
   ];
 
+  const quoteSource = quotes ?? mockQuotes;
+
   // Filter quotes by department and search term
-  const filteredQuotes = mockQuotes.filter(quote => 
+  const filteredQuotes = quoteSource.filter(quote => 
     quote.department === department && 
     (quote.customerName.toLowerCase().includes(searchTerm.toLowerCase()) ||
      quote.id.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -194,7 +199,7 @@ const SampleAnalysis: React.FC<SampleAnalysisProps> = ({
 
   const openSampleForm = (quoteId: string) => {
     setSelectedQuote(quoteId);
-    const quote = mockQuotes.find(q => q.id === quoteId);
+    const quote = quoteSource.find(q => q.id === quoteId);
     setSelectedQuoteData(quote);
     setShowSampleForm(true);
     
@@ -219,7 +224,7 @@ const SampleAnalysis: React.FC<SampleAnalysisProps> = ({
 
   // Filter quotes by customer name if contacts are provided
   const getCustomerName = (quoteId: string) => {
-    const quote = mockQuotes.find(q => q.id === quoteId);
+    const quote = quoteSource.find(q => q.id === quoteId);
     return quote?.customerName || 'Unknown Customer';
   };
 

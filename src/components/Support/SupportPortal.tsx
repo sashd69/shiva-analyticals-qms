@@ -16,6 +16,8 @@ import { sampleService, complaintService } from '../../services/database';
 import { NotificationContainer } from '../Common/Notification';
 import { mockContacts } from '../../data/salesMockData';
 import { useNotifications } from '../../hooks/useNotifications';
+import { api, apiEnabled } from '../../services/api';
+import SampleComparison from './SampleComparison';
 
 const Flask = FlaskConical;
 
@@ -24,7 +26,9 @@ const SupportPortal: React.FC = () => {
   const [activeSection, setActiveSection] = useState('dashboard');
   const [samples, setSamples] = useState<SampleHistory[]>([]);
   const [complaints, setComplaints] = useState<Complaint[]>([]);
-  const [contacts, setContacts] = useState<any[]>(mockContacts);
+  const [contacts, setContacts] = useState<any[]>(apiEnabled ? [] : mockContacts);
+  const [quotes, setQuotes] = useState<any[]>([]);
+  const [stats, setStats] = useState<any>(null);
   const [loading, setLoading] = useState(false);
   const { notifications, removeNotification, showSuccess, showError } = useNotifications();
   
@@ -35,8 +39,37 @@ const SupportPortal: React.FC = () => {
     }
   }, [state.user, state.selectedDepartment, requireDepartmentSelection]);
   
-  // Fetch data from the database
+  // Group individual sample records into one history per quotation
+  const groupSamples = (records: SampleRecord[]): SampleHistory[] => {
+    const byQuote: Record<string, SampleRecord[]> = {};
+    records.forEach(r => (byQuote[r.quoteId] ||= []).push(r));
+    return Object.entries(byQuote).map(([quoteId, recs]) => ({
+      id: `SH-${quoteId}`,
+      quoteId,
+      sampleRecords: recs,
+      totalSamplesReceived: recs.reduce((sum, r) => sum + (r.samplesReceived || 0), 0),
+      lastUpdated: recs.map(r => r.updatedAt).sort().reverse()[0] || new Date().toISOString()
+    }));
+  };
+
+  const refreshStats = () => api.getSupportStats().then(setStats).catch(e => console.error('Could not load statistics', e));
+
+  // With the API: everything comes from the SQL Server database
   useEffect(() => {
+    if (!apiEnabled || !state.selectedDepartment) return;
+    Promise.all([api.getQuotes(state.selectedDepartment), api.getSamples(), api.getComplaints()])
+      .then(([q, s, c]) => {
+        setQuotes(q);
+        setSamples(groupSamples(s));
+        setComplaints(c);
+      })
+      .catch(() => showError('Could not load data from the server'));
+    refreshStats();
+  }, [state.selectedDepartment]);
+
+  // Fetch data from the database (prototype services)
+  useEffect(() => {
+    if (apiEnabled) return;
     const fetchData = async () => {
       try {
         setLoading(true);
@@ -101,7 +134,20 @@ const SupportPortal: React.FC = () => {
     { id: 'complaints', label: 'Complaint Management', icon: MessageSquare }
   ];
 
-  const handleSaveSampleDetails = (quoteId: string, sampleData: Omit<SampleRecord, 'id' | 'createdAt' | 'updatedAt'>) => {
+  const handleSaveSampleDetails = async (quoteId: string, sampleData: Omit<SampleRecord, 'id' | 'createdAt' | 'updatedAt'>) => {
+    if (apiEnabled) {
+      try {
+        const saved = await api.createSample({ ...sampleData, quoteId });
+        const all = samples.flatMap(h => h.sampleRecords).concat(saved);
+        setSamples(groupSamples(all));
+        showSuccess('Sample analysis saved successfully!');
+        refreshStats();
+        return true;
+      } catch (error) {
+        showError(error instanceof Error ? error.message : 'Failed to save sample analysis');
+        throw error;
+      }
+    }
     console.log('Saving sample details for quote:', quoteId, sampleData);
     
     try {
@@ -154,7 +200,18 @@ const SupportPortal: React.FC = () => {
     }
   };
 
-  const handleCreateComplaint = (complaintData: Omit<Complaint, 'id' | 'ticketNumber' | 'createdAt' | 'updatedAt' | 'statusHistory'>) => {
+  const handleCreateComplaint = async (complaintData: Omit<Complaint, 'id' | 'ticketNumber' | 'createdAt' | 'updatedAt' | 'statusHistory'>) => {
+    if (apiEnabled) {
+      try {
+        const created = await api.createComplaint(complaintData);
+        setComplaints(prev => [created, ...prev]);
+        showSuccess(`Complaint ${created.ticketNumber} created`);
+        refreshStats();
+      } catch (error) {
+        showError(error instanceof Error ? error.message : 'Could not create the complaint');
+      }
+      return;
+    }
     console.log('Creating complaint:', complaintData);
     
     // Create a new complaint with generated ID and timestamps
@@ -191,12 +248,33 @@ const SupportPortal: React.FC = () => {
     showSuccess('Complaint created successfully!');
   };
 
-  const handleUpdateComplaintStatus = (complaintId: string, status: string, notes?: string) => {
+  const handleUpdateComplaintStatus = async (complaintId: string, status: string, notes?: string) => {
+    if (apiEnabled) {
+      try {
+        const saved = await api.setComplaintStatus(complaintId, status, notes);
+        setComplaints(prev => prev.map(c => (c.id === saved.id ? saved : c)));
+        showSuccess('Complaint status updated successfully!');
+        refreshStats();
+      } catch (error) {
+        showError(error instanceof Error ? error.message : 'Could not update the complaint');
+      }
+      return;
+    }
     console.log('Updating complaint status:', complaintId, status, notes);
     showSuccess('Complaint status updated successfully!');
   };
 
-  const handleAssignComplaint = (complaintId: string, assignedTo: string) => {
+  const handleAssignComplaint = async (complaintId: string, assignedTo: string) => {
+    if (apiEnabled) {
+      try {
+        const saved = await api.assignComplaint(complaintId, assignedTo);
+        setComplaints(prev => prev.map(c => (c.id === saved.id ? saved : c)));
+        showSuccess('Complaint assigned successfully!');
+      } catch (error) {
+        showError(error instanceof Error ? error.message : 'Could not assign the complaint');
+      }
+      return;
+    }
     console.log('Assigning complaint:', complaintId, assignedTo);
     showSuccess('Complaint assigned successfully!');
   };
@@ -210,6 +288,40 @@ const SupportPortal: React.FC = () => {
         </p>
       </div>
       
+      {apiEnabled ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+          <div className="bg-white rounded-xl border border-gray-200 p-6">
+            <div className="flex items-center justify-between mb-4">
+              <PackageIcon className="h-8 w-8 text-black" />
+              <span className="text-green-600 text-sm font-medium">{stats?.sampleRecordsToday ?? 0} today</span>
+            </div>
+            <h3 className="text-2xl font-bold text-gray-900">{stats?.sampleRecords ?? 0}</h3>
+            <p className="text-gray-600">Sample Records</p>
+          </div>
+          <div className="bg-white rounded-xl border border-gray-200 p-6">
+            <div className="flex items-center justify-between mb-4">
+              <MessageSquare className="h-8 w-8 text-black" />
+              {(stats?.urgentComplaints ?? 0) > 0 && <span className="text-amber-600 text-sm font-medium">{stats.urgentComplaints} urgent</span>}
+            </div>
+            <h3 className="text-2xl font-bold text-gray-900">{stats?.activeComplaints ?? 0}</h3>
+            <p className="text-gray-600">Active Complaints</p>
+          </div>
+          <div className="bg-white rounded-xl border border-gray-200 p-6">
+            <div className="flex items-center justify-between mb-4">
+              <Flask className="h-8 w-8 text-black" />
+            </div>
+            <h3 className="text-2xl font-bold text-gray-900">{stats?.quotesAwaitingSamples ?? 0}</h3>
+            <p className="text-gray-600">Quotes Awaiting Samples</p>
+          </div>
+          <div className="bg-white rounded-xl border border-gray-200 p-6">
+            <div className="flex items-center justify-between mb-4">
+              <User className="h-8 w-8 text-black" />
+            </div>
+            <h3 className="text-2xl font-bold text-gray-900">{stats?.resolvedComplaints ?? 0}</h3>
+            <p className="text-gray-600">Resolved Complaints</p>
+          </div>
+        </div>
+      ) : (
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
         <div className="bg-white rounded-xl border border-gray-200 p-6">
           <div className="flex items-center justify-between mb-4">
@@ -247,11 +359,13 @@ const SupportPortal: React.FC = () => {
           <p className="text-gray-600">Customer Rating</p>
         </div>
       </div>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className="bg-white rounded-xl border border-gray-200 p-6">
           <h3 className="text-lg font-bold text-gray-900 mb-4">Recent Sample Activities</h3>
           <div className="space-y-3">
+            {samples.length === 0 && <p className="text-sm text-gray-500">No samples recorded yet.</p>}
             {samples.slice(0, 3).map((sample) => (
               <div key={sample.id} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
                 <div>
@@ -269,6 +383,7 @@ const SupportPortal: React.FC = () => {
         <div className="bg-white rounded-xl border border-gray-200 p-6">
           <h3 className="text-lg font-bold text-gray-900 mb-4">Recent Complaints</h3>
           <div className="space-y-3">
+            {complaints.length === 0 && <p className="text-sm text-gray-500">No complaints yet.</p>}
             {complaints.slice(0, 3).map((complaint) => (
               <div key={complaint.id} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
                 <div>
@@ -302,9 +417,12 @@ const SupportPortal: React.FC = () => {
             samples={samples}
             department={state.selectedDepartment || ''}
             contacts={contacts}
+            quotes={apiEnabled ? quotes : undefined}
             onSaveSampleDetails={handleSaveSampleDetails}
           />
         );
+      case 'comparison':
+        return <SampleComparison quotes={apiEnabled ? quotes : undefined} samples={apiEnabled ? samples : undefined} />;
       case 'complaints':
         return (
           <ComplaintManagement

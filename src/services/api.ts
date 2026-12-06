@@ -67,11 +67,21 @@ export const api = {
   updateContact: (id: string, contact: any) => request<any>(`/api/contacts/${encodeURIComponent(id)}`, send('PUT', contact)),
   deleteContact: (id: string) => request<void>(`/api/contacts/${encodeURIComponent(id)}`, send('DELETE')),
 
-  getQuotes: () => request<any[]>('/api/quotes'),
+  getQuotes: (department?: string) => request<any[]>(`/api/quotes${department ? `?department=${encodeURIComponent(department)}` : ''}`),
   createQuote: (quote: any) => request<any>('/api/quotes', send('POST', quote)),
   updateQuote: (id: string, quote: any) => request<any>(`/api/quotes/${encodeURIComponent(id)}`, send('PUT', quote)),
   duplicateQuote: (id: string) => request<any>(`/api/quotes/${encodeURIComponent(id)}/duplicate`, send('POST')),
   deleteQuote: (id: string) => request<void>(`/api/quotes/${encodeURIComponent(id)}`, send('DELETE')),
+
+  getSamples: () => request<any[]>('/api/samples'),
+  createSample: (sample: any) => request<any>('/api/samples', send('POST', sample)),
+  getComplaints: () => request<any[]>('/api/complaints'),
+  createComplaint: (complaint: any) => request<any>('/api/complaints', send('POST', complaint)),
+  setComplaintStatus: (id: string, status: string, notes?: string) =>
+    request<any>(`/api/complaints/${encodeURIComponent(id)}/status`, send('PUT', { status, notes })),
+  assignComplaint: (id: string, assignedTo: string) =>
+    request<any>(`/api/complaints/${encodeURIComponent(id)}/assign`, send('PUT', { assignedTo })),
+  getSupportStats: () => request<any>('/api/support/stats'),
 
   getTests: () => request<any[]>('/api/tests'),
   getSalesMetrics: (period: string) => request<any>(`/api/sales/metrics?period=${period}`)
