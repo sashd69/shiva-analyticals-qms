@@ -45,6 +45,17 @@ export const api = {
     if (!res.ok) throw new Error(`API ${res.status}`);
     return res.json();
   },
+  /** Returns null on success, or the error message to show the user. */
+  async register(data: { firstName: string; lastName: string; email: string; password: string; role: string }): Promise<string | null> {
+    const res = await fetch(`${BASE}/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data)
+    });
+    if (res.ok) return null;
+    const body = await res.json().catch(() => null);
+    return body?.error ?? `Sign up failed (${res.status})`;
+  },
   getContacts: () => request<any[]>('/api/portal/contacts'),
   saveContacts: (contacts: any[]) => request('/api/portal/contacts', { method: 'PUT', body: JSON.stringify(contacts) }),
   getQuotes: () => request<any[]>('/api/portal/quotes'),

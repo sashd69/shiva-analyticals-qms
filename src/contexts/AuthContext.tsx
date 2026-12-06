@@ -166,7 +166,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const login = async (email: string, password: string): Promise<boolean> => {
     try {
-      dispatch({ type: 'SET_LOADING', payload: true });
+      // No global loading state here: it would unmount the sign-in form and lose its error message
       console.log('AuthContext: Attempting login with:', email);
       const { success, user, token, error } = await localAuth.signIn(email, password);
       
