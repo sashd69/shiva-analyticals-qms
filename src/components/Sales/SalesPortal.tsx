@@ -709,7 +709,7 @@ const SalesPortal: React.FC = () => {
           {/* Last Saved Indicator */}
           {lastSaved && (
             <div className="fixed bottom-4 right-4 bg-gray-800 text-white px-3 py-1 rounded-lg text-xs opacity-70">
-              {apiEnabled ? 'Synced with SQL Server' : 'Last saved'}: {new Date(lastSaved).toLocaleTimeString()}
+              {apiEnabled ? 'Saved to the database' : 'Last saved'}: {new Date(lastSaved).toLocaleTimeString()}
             </div>
           )}
           
