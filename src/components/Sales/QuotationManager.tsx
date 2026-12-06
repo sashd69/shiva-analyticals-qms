@@ -14,6 +14,8 @@ import {
   Save,
   History,
   Paperclip,
+  CheckCircle,
+  XCircle,
   FileText,
   Trash2
 } from 'lucide-react';
@@ -30,6 +32,8 @@ interface QuotationManagerProps {
   onCopyQuote: (quote: Quote) => void;
   onDeleteQuote?: (quote: Quote) => void;
   onDuplicateQuote?: (quote: Quote) => void;
+  /** When the business lets people approve their own quotes (one-person firms) */
+  onDecideQuote?: (quote: Quote, decision: 'approved' | 'rejected') => void;
 }
 
 const QuotationManager: React.FC<QuotationManagerProps> = ({
@@ -40,7 +44,8 @@ const QuotationManager: React.FC<QuotationManagerProps> = ({
   onAutoSave,
   onCopyQuote,
   onDeleteQuote,
-  onDuplicateQuote
+  onDuplicateQuote,
+  onDecideQuote
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
@@ -316,6 +321,24 @@ const QuotationManager: React.FC<QuotationManagerProps> = ({
                 >
                   <Copy className="h-4 w-4" />
                 </button>
+                {onDecideQuote && ['draft', 'pending', 'revised'].includes(quote.status) && (
+                  <>
+                    <button
+                      onClick={() => onDecideQuote(quote, 'approved')}
+                      className="p-2 text-gray-600 hover:text-green-700 hover:bg-green-50 rounded-lg transition-colors"
+                      title="Approve Quote"
+                    >
+                      <CheckCircle className="h-4 w-4" />
+                    </button>
+                    <button
+                      onClick={() => onDecideQuote(quote, 'rejected')}
+                      className="p-2 text-gray-600 hover:text-red-700 hover:bg-red-50 rounded-lg transition-colors"
+                      title="Reject Quote"
+                    >
+                      <XCircle className="h-4 w-4" />
+                    </button>
+                  </>
+                )}
                 <button
                   onClick={() => handleDownloadQuote(quote)}
                   className="p-2 text-gray-600 hover:text-purple-600 hover:bg-purple-50 rounded-lg transition-colors"

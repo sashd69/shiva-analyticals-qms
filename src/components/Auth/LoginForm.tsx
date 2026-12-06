@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { FlaskConical, Eye, EyeOff, Lock, User, AlertCircle } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { api, apiEnabled } from '../../services/api';
@@ -14,7 +14,20 @@ const LoginForm: React.FC = () => {
   const { login } = useAuth();
   const [mode, setMode] = useState<'signin' | 'signup'>('signin');
   const [signup, setSignup] = useState({ firstName: '', lastName: '', email: '', password: '', confirm: '', role: 'sales' });
-  const isSignup = apiEnabled && mode === 'signup';
+  const [info, setInfo] = useState<{ allowSelfSignup: boolean; firstRun: boolean; signupRoles: string[]; showDemoAccounts: boolean } | null>(null);
+
+  // What the server allows: is sign-up open, is this the very first visit, which roles can be chosen
+  useEffect(() => {
+    if (!apiEnabled) return;
+    api.getPublicSettings().then(s => {
+      setInfo(s);
+      if (s?.firstRun) setMode('signup');
+      if (s && s.signupRoles.length === 1) setSignup(prev => ({ ...prev, role: s.signupRoles[0] }));
+    });
+  }, []);
+
+  const canSignUp = !apiEnabled || info?.allowSelfSignup !== false;
+  const isSignup = apiEnabled && mode === 'signup' && canSignUp;
 
   const handleSignup = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -80,7 +93,7 @@ const LoginForm: React.FC = () => {
             <FlaskConical className="h-8 w-8 text-white" />
           </div>
           <h1 className="text-3xl font-bold text-gray-900 mb-2">Shiva Analyticals</h1>
-          <p className="text-gray-600">{isSignup ? 'Create your account' : 'Sign in to your account'}</p>
+          <p className="text-gray-600">{isSignup ? (info?.firstRun ? 'Welcome! Create your account to get started' : 'Create your account') : 'Sign in to your account'}</p>
         </div>
 
         {/* Login Form */}
@@ -107,6 +120,7 @@ const LoginForm: React.FC = () => {
                   onChange={e => setSignup(s => ({ ...s, email: e.target.value }))}
                   className="block w-full px-3 py-2.5 border border-gray-300 rounded-lg bg-gray-50 focus:bg-white focus:ring-2 focus:ring-blue-500" />
               </div>
+              {(info?.signupRoles?.length ?? 2) > 1 && (
               <div>
                 <label htmlFor="su-role" className="block text-sm font-medium text-gray-700 mb-1">I work in</label>
                 <select id="su-role" value={signup.role} onChange={e => setSignup(s => ({ ...s, role: e.target.value }))}
@@ -115,6 +129,7 @@ const LoginForm: React.FC = () => {
                   <option value="support">Support</option>
                 </select>
               </div>
+              )}
               <div>
                 <label htmlFor="su-pass" className="block text-sm font-medium text-gray-700 mb-1">Password (8+ characters)</label>
                 <input id="su-pass" type="password" required minLength={8} value={signup.password}
@@ -215,7 +230,7 @@ const LoginForm: React.FC = () => {
             )}
 
 
-          {apiEnabled && (
+          {apiEnabled && canSignUp && !info?.firstRun && (
             <p className="mt-4 text-center text-sm text-gray-600">
               {isSignup ? 'Already have an account?' : 'New here?'}{' '}
               <button type="button" className="font-medium text-blue-600 hover:underline"
@@ -226,7 +241,7 @@ const LoginForm: React.FC = () => {
           )}
 
           {/* Demo Credentials */}
-          {!isSignup && (
+          {!isSignup && (!apiEnabled || info?.showDemoAccounts) && (
           <div className="mt-6 p-4 bg-gray-50 rounded-lg border border-gray-200">
             <h3 className="text-sm font-medium text-gray-700 mb-2">Demo Credentials:</h3>
             <div className="text-xs text-gray-600 space-y-1">

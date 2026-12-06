@@ -47,6 +47,11 @@ const SalesPortal: React.FC = () => {
   const [timeframeData, setTimeframeData] = useState(mockMetrics);
   const [lastSaved, setLastSaved] = useState<string | null>(null);
   const [apiMetrics, setApiMetrics] = useState<any>(null);
+  const [selfApproval, setSelfApproval] = useState(false);
+
+  useEffect(() => {
+    if (apiEnabled) api.getPublicSettings().then(s => setSelfApproval(Boolean(s?.selfApproval)));
+  }, []);
   const { notifications, removeNotification, showSuccess, showError } = useNotifications();
 
   // Check if department is selected
@@ -360,6 +365,18 @@ const SalesPortal: React.FC = () => {
     showSuccess('Contact Removed', `${contact.customerName} has been removed`);
   };
 
+  // One-person businesses can approve their own quotations (an admin setting)
+  const handleDecideQuote = async (quote: any, decision: 'approved' | 'rejected') => {
+    try {
+      const saved = await api.decideQuote(quote.id, decision);
+      setQuotes(prev => prev.map(q => (q.id === saved.id ? saved : q)));
+      showSuccess(`Quote ${quote.id} ${decision}`);
+      refreshMetrics();
+    } catch (error) {
+      showError('Could not save the decision', error instanceof Error ? error.message : undefined);
+    }
+  };
+
   const handleDeleteQuote = async (quote: any) => {
     if (apiEnabled) {
       try {
@@ -648,6 +665,7 @@ const SalesPortal: React.FC = () => {
             onViewQuote={handleViewQuote}
             onEditQuote={handleEditQuote}
             onDeleteQuote={handleDeleteQuote}
+            onDecideQuote={apiEnabled && selfApproval ? handleDecideQuote : undefined}
             onDuplicateQuote={handleDuplicateQuote}
             onAutoSave={handleAutoSave}
             onCopyQuote={handleCopyQuote}

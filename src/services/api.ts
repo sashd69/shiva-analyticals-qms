@@ -1,10 +1,13 @@
 // Client for the C# / SQL Server API (QuotationApi). When VITE_API_URL is not set the portal
 // keeps working exactly as before, using browser storage only.
 
-const BASE = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '');
+// VITE_API_URL is the address of the API. The special value "same-origin" means the website is served by the
+// API itself (the one-laptop version), so requests go to the same address the page came from.
+const RAW_URL = import.meta.env.VITE_API_URL as string | undefined;
+const BASE = RAW_URL === 'same-origin' ? '' : RAW_URL?.replace(/\/$/, '');
 const TOKEN_KEY = 'qms_api_token';
 
-export const apiEnabled = Boolean(BASE);
+export const apiEnabled = Boolean(RAW_URL);
 
 export const getApiToken = () => localStorage.getItem(TOKEN_KEY);
 export const setApiToken = (token: string | null) =>
@@ -109,6 +112,11 @@ export const api = {
   adminUpdateDepartment: (id: string, d: any) => request<any>(`/api/admin/departments/${encodeURIComponent(id)}`, send('PUT', d)),
   adminSettings: () => request<any[]>('/api/admin/settings'),
   adminUpdateSetting: (key: string, value: string) => request<any>(`/api/admin/settings/${encodeURIComponent(key)}`, send('PUT', { value })),
+
+  getPublicSettings: () =>
+    fetch(`${BASE}/api/public-settings`).then(r => (r.ok ? r.json() : null)).catch(() => null) as Promise<{
+      allowSelfSignup: boolean; selfApproval: boolean; firstRun: boolean; signupRoles: string[]; showDemoAccounts: boolean;
+    } | null>,
 
   getTests: () => request<any[]>('/api/tests'),
   getSalesMetrics: (period: string) => request<any>(`/api/sales/metrics?period=${period}`)
