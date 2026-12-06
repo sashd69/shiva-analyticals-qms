@@ -83,6 +83,26 @@ export const api = {
     request<any>(`/api/complaints/${encodeURIComponent(id)}/assign`, send('PUT', { assignedTo })),
   getSupportStats: () => request<any>('/api/support/stats'),
 
+  decideQuote: (id: string, status: 'approved' | 'rejected', notes?: string) =>
+    request<any>(`/api/quotes/${encodeURIComponent(id)}/decision`, send('PUT', { status, notes })),
+  getManagementOverview: (department?: string) =>
+    request<any>(`/api/management/overview${department && department !== 'all' ? `?department=${encodeURIComponent(department)}` : ''}`),
+
+  adminOverview: () => request<any>('/api/admin/overview'),
+  adminUsers: () => request<any[]>('/api/admin/users'),
+  adminCreateUser: (user: any) => request<any>('/api/admin/users', send('POST', user)),
+  adminUpdateUser: (id: string, user: any) => request<any>(`/api/admin/users/${encodeURIComponent(id)}`, send('PUT', user)),
+  adminDeleteUser: (id: string) => request<void>(`/api/admin/users/${encodeURIComponent(id)}`, send('DELETE')),
+  adminAudit: () => request<any[]>('/api/admin/audit?limit=300'),
+
+  getTargets: (year?: number) => request<any[]>(`/api/targets${year ? `?year=${year}` : ''}`),
+  createTarget: (t: any) => request<any>('/api/targets', send('POST', t)),
+  updateTarget: (id: string, t: any) => request<any>(`/api/targets/${encodeURIComponent(id)}`, send('PUT', t)),
+  deleteTarget: (id: string) => request<void>(`/api/targets/${encodeURIComponent(id)}`, send('DELETE')),
+  setPersonalTarget: (id: string, month: number, amount: number) =>
+    request<any>(`/api/targets/${encodeURIComponent(id)}/personal`, send('PUT', { month, amount })),
+  getSalesStaff: () => request<any[]>('/api/management/sales-staff'),
+
   getTests: () => request<any[]>('/api/tests'),
   getSalesMetrics: (period: string) => request<any>(`/api/sales/metrics?period=${period}`)
 };

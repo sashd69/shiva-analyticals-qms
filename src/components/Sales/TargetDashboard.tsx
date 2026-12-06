@@ -26,6 +26,7 @@ import {
 import { SalesTarget, TargetNotification } from '../../types';
 import { mockSalesTargets, mockTargetNotifications, calculateTargetProgress } from '../../data/targetMockData';
 import { useAuth } from '../../contexts/AuthContext';
+import { api, apiEnabled } from '../../services/api';
 
 interface TargetDashboardProps {
   onExportReport: (format: 'excel' | 'pdf') => void;
@@ -42,8 +43,22 @@ const TargetDashboard: React.FC<TargetDashboardProps> = ({ onExportReport }) => 
   const [personalTargetAmount, setPersonalTargetAmount] = useState<number>(0);
 
   // Fetch user's target data
+  const applyTarget = (t: SalesTarget | null) => {
+    setUserTarget(t);
+    const map: Record<number, number> = {};
+    t?.monthlyTargets.forEach(m => { if (m.personalTarget) map[m.month] = m.personalTarget; });
+    setPersonalTargets(map);
+  };
+
   useEffect(() => {
-    // In a real app, this would be an API call
+    if (!apiEnabled) return;
+    api.getTargets(selectedYear).then(list => applyTarget(list[0] ?? null)).catch(() => applyTarget(null));
+    setNotifications([]);
+  }, [selectedYear]);
+
+  useEffect(() => {
+    if (apiEnabled) return;
+    // Prototype data
     const userId = state.user?.id || '';
     const userTargetData = mockSalesTargets.find(target => 
       target.employeeId === userId && target.year === selectedYear
@@ -84,6 +99,16 @@ const TargetDashboard: React.FC<TargetDashboardProps> = ({ onExportReport }) => 
       return;
     }
     
+    if (apiEnabled) {
+      api.setPersonalTarget(userTarget.id, selectedMonth, personalTargetAmount)
+        .then(saved => applyTarget(saved))
+        .catch(error => alert(error instanceof Error ? error.message : 'Could not save your target'));
+      setShowPersonalTargetForm(false);
+      setSelectedMonth(null);
+      setPersonalTargetAmount(0);
+      return;
+    }
+
     // Update personal targets
     setPersonalTargets(prev => ({
       ...prev,
@@ -170,7 +195,7 @@ const TargetDashboard: React.FC<TargetDashboardProps> = ({ onExportReport }) => 
             onChange={(e) => setSelectedYear(parseInt(e.target.value))}
             className="border border-gray-200 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
           >
-            {[2023, 2024, 2025].map(year => (
+            {Array.from({ length: 5 }, (_, i) => new Date().getFullYear() - 2 + i).map(year => (
               <option key={year} value={year}>{year}</option>
             ))}
           </select>
@@ -201,7 +226,7 @@ const TargetDashboard: React.FC<TargetDashboardProps> = ({ onExportReport }) => 
             onChange={(e) => setSelectedYear(parseInt(e.target.value))}
             className="border border-gray-200 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
           >
-            {[2023, 2024, 2025].map(year => (
+            {Array.from({ length: 5 }, (_, i) => new Date().getFullYear() - 2 + i).map(year => (
               <option key={year} value={year}>{year}</option>
             ))}
           </select>

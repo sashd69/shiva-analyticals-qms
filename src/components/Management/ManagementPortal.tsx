@@ -25,7 +25,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import Header from '../Layout/Header';
 import { NotificationContainer } from '../Common/Notification';
 import { useNotifications } from '../../hooks/useNotifications';
-import { mockDepartmentMetrics } from '../../data/mockData';
+import { api, apiEnabled } from '../../services/api';
 
 import TargetManagement from './TargetManagement';
 import TargetReporting from './TargetReporting';
@@ -70,6 +70,8 @@ const ManagementPortal: React.FC = () => {
   const [activeSection, setActiveSection] = useState('dashboard');
   const [selectedTimeframe, setSelectedTimeframe] = useState('monthly');
   const [selectedDepartment, setSelectedDepartment] = useState(state.selectedDepartment || 'all');
+  const [overview, setOverview] = useState<any>(null);
+  const [pending, setPending] = useState<any[]>([]);
   const { notifications, removeNotification, showSuccess, showError } = useNotifications();
   
   // Check if department is selected
@@ -250,6 +252,43 @@ const ManagementPortal: React.FC = () => {
     }
   ];
 
+  // Real figures from the server database, or the bundled prototype numbers without an API
+  const employeeData: EmployeePerformance[] = apiEnabled ? (overview?.employees ?? []) : mockEmployeePerformance;
+  const departmentData: DepartmentMetrics[] = apiEnabled ? (overview?.departments ?? []) : mockDepartmentMetrics;
+  const resourceData: ResourceAllocation[] = apiEnabled ? (overview?.resources ?? []) : mockResourceAllocation;
+
+  const loadOverview = () => {
+    if (!apiEnabled) return;
+    api.getManagementOverview(selectedDepartment)
+      .then(setOverview)
+      .catch(() => showError('Could not load management data from the server'));
+    api.getQuotes(selectedDepartment === 'all' ? undefined : selectedDepartment)
+      .then(qs => setPending(qs.filter(q => q.status === 'pending' || q.status === 'revised')))
+      .catch(() => undefined);
+  };
+  useEffect(loadOverview, [selectedDepartment]);
+
+  const decide = async (quote: any, decision: 'approved' | 'rejected') => {
+    const notes = decision === 'rejected' ? (window.prompt('Reason for rejecting (optional):') ?? undefined) : undefined;
+    try {
+      await api.decideQuote(quote.id, decision, notes || undefined);
+      showSuccess(`Quote ${quote.id} ${decision}`);
+      loadOverview();
+    } catch (error) {
+      showError(error instanceof Error ? error.message : 'Could not save the decision');
+    }
+  };
+
+  const scopedDepts = selectedDepartment !== 'all' ? departmentData.filter(d => d.department === selectedDepartment) : departmentData;
+  const active = scopedDepts.filter(d => d.totalQuotes > 0);
+  const avgOf = (f: (d: DepartmentMetrics) => number) => (active.length ? active.reduce((s, d) => s + f(d), 0) / active.length : 0);
+  const sumQuotes = scopedDepts.reduce((sum, d) => sum + d.totalQuotes, 0);
+  const sumRevenue = scopedDepts.reduce((sum, d) => sum + d.totalRevenue, 0);
+  const approvedQuotes = employeeData.reduce((sum, e) => sum + e.quotesApproved, 0);
+
+  const inr = (n: number) =>
+    n >= 10000000 ? `₹${(n / 10000000).toFixed(2)}Cr` : n >= 100000 ? `₹${(n / 100000).toFixed(2)}L` : `₹${Math.round(n).toLocaleString('en-IN')}`;
+
   const getTrendIcon = (trend: string) => {
     switch (trend) {
       case 'up':
@@ -272,6 +311,10 @@ const ManagementPortal: React.FC = () => {
     alert(`Exporting data as ${format.toUpperCase()}`);
   };
   
+  // Used by the Sales Targets screen to report what happened
+  const showNotification = (type: string, title: string, message?: string) =>
+    type === 'error' ? showError(title, message) : showSuccess(title, message);
+
   const handleExportReport = (format: 'excel' | 'pdf') => {
     showSuccess('Export Started', `Report is being exported as ${format.toUpperCase()}...`);
   };
@@ -280,15 +323,15 @@ const ManagementPortal: React.FC = () => {
   const getDepartmentMetrics = () => {
     if (selectedDepartment === 'all' || !selectedDepartment) {
       return {
-        totalRevenue: mockDepartmentMetrics.reduce((sum, dept) => sum + dept.totalRevenue, 0),
-        totalEmployees: mockDepartmentMetrics.reduce((sum, dept) => sum + dept.totalEmployees, 0),
-        conversionRate: mockDepartmentMetrics.reduce((sum, dept) => sum + dept.averageConversionRate, 0) / mockDepartmentMetrics.length,
-        efficiency: mockDepartmentMetrics.reduce((sum, dept) => sum + dept.efficiency, 0) / mockDepartmentMetrics.length,
-        growth: mockDepartmentMetrics.reduce((sum, dept) => sum + dept.growth, 0) / mockDepartmentMetrics.length
+        totalRevenue: departmentData.reduce((sum, dept) => sum + dept.totalRevenue, 0),
+        totalEmployees: departmentData.reduce((sum, dept) => sum + dept.totalEmployees, 0),
+        conversionRate: departmentData.reduce((sum, dept) => sum + dept.averageConversionRate, 0) / departmentData.length,
+        efficiency: departmentData.reduce((sum, dept) => sum + dept.efficiency, 0) / departmentData.length,
+        growth: departmentData.reduce((sum, dept) => sum + dept.growth, 0) / departmentData.length
       };
     }
     
-    const deptMetrics = mockDepartmentMetrics.find(dept => dept.department === selectedDepartment);
+    const deptMetrics = departmentData.find(dept => dept.department === selectedDepartment);
     if (!deptMetrics) {
       return {
         totalRevenue: 0,
@@ -325,17 +368,20 @@ const ManagementPortal: React.FC = () => {
         <div className="bg-white rounded-xl border border-gray-200 p-6">
           <div className="flex items-center justify-between mb-4">
             <DollarSign className="h-8 w-8 text-black" />
-            <span className="text-green-600 text-sm font-medium">+{departmentMetrics.growth.toFixed(1)}%</span>
+            {(!apiEnabled || selectedDepartment !== 'all' || departmentMetrics.growth !== 0) && (
+              <span className={`${departmentMetrics.growth >= 0 ? 'text-green-600' : 'text-red-600'} text-sm font-medium`}>
+                {departmentMetrics.growth >= 0 ? '+' : ''}{departmentMetrics.growth.toFixed(1)}%
+              </span>
+            )}
           </div>
-          <h3 className="text-2xl font-bold text-gray-900">${(departmentMetrics.totalRevenue / 1000000).toFixed(2)}M</h3>
-          <h3 className="text-2xl font-bold text-gray-900">₹{(departmentMetrics.totalRevenue / 10000000).toFixed(1)}Cr</h3>
+          <h3 className="text-2xl font-bold text-gray-900">{apiEnabled ? inr(departmentMetrics.totalRevenue) : `₹${(departmentMetrics.totalRevenue / 10000000).toFixed(1)}Cr`}</h3>
           <p className="text-gray-600">Total Revenue</p>
         </div>
         
         <div className="bg-white rounded-xl border border-gray-200 p-6">
           <div className="flex items-center justify-between mb-4">
             <Target className="h-8 w-8 text-black" />
-            <span className="text-green-600 text-sm font-medium">+3.8%</span>
+            {!apiEnabled && <span className="text-green-600 text-sm font-medium">+3.8%</span>}
           </div>
           <h3 className="text-2xl font-bold text-gray-900">{departmentMetrics.conversionRate.toFixed(1)}%</h3>
           <p className="text-gray-600">Avg Conversion Rate</p>
@@ -344,7 +390,7 @@ const ManagementPortal: React.FC = () => {
         <div className="bg-white rounded-xl border border-gray-200 p-6">
           <div className="flex items-center justify-between mb-4">
             <Users className="h-8 w-8 text-black" />
-            <span className="text-green-600 text-sm font-medium">+{Math.round(departmentMetrics.totalEmployees * 0.1)}</span>
+            {!apiEnabled && <span className="text-green-600 text-sm font-medium">+{Math.round(departmentMetrics.totalEmployees * 0.1)}</span>}
           </div>
           <h3 className="text-2xl font-bold text-gray-900">{departmentMetrics.totalEmployees}</h3>
           <p className="text-gray-600">Active Employees</p>
@@ -353,10 +399,10 @@ const ManagementPortal: React.FC = () => {
         <div className="bg-white rounded-xl border border-gray-200 p-6">
           <div className="flex items-center justify-between mb-4">
             <Activity className="h-8 w-8 text-black" />
-            <span className="text-green-600 text-sm font-medium">+2.5%</span>
+            {!apiEnabled && <span className="text-green-600 text-sm font-medium">+2.5%</span>}
           </div>
           <h3 className="text-2xl font-bold text-gray-900">{departmentMetrics.efficiency}%</h3>
-          <p className="text-gray-600">Team Efficiency</p>
+          <p className="text-gray-600">{apiEnabled ? 'Quote Approval Rate' : 'Team Efficiency'}</p>
         </div>
       </div>
 
@@ -367,8 +413,8 @@ const ManagementPortal: React.FC = () => {
           </h3>
           <div className="space-y-4">
             {(selectedDepartment !== 'all' 
-              ? mockDepartmentMetrics.filter(dept => dept.department === selectedDepartment)
-              : mockDepartmentMetrics.slice(0, 4)
+              ? departmentData.filter(dept => dept.department === selectedDepartment)
+              : departmentData.slice(0, 4)
             ).map((dept) => (
               <div key={dept.department} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
                 <div>
@@ -376,7 +422,6 @@ const ManagementPortal: React.FC = () => {
                   <div className="text-sm text-gray-600">{dept.totalEmployees} employees • {dept.totalQuotes} quotes</div>
                 </div>
                 <div className="text-right">
-                  <div className="font-bold text-gray-900">${(dept.totalRevenue / 1000).toFixed(0)}K</div>
                   <div className="font-bold text-gray-900">₹{(dept.totalRevenue / 100000).toFixed(1)}L</div>
                   <div className="text-sm text-green-600">+{dept.growth}%</div>
                 </div>
@@ -389,8 +434,8 @@ const ManagementPortal: React.FC = () => {
           <h3 className="text-lg font-bold text-gray-900 mb-4">Top Performers</h3>
           <div className="space-y-4">
             {(selectedDepartment !== 'all'
-              ? mockEmployeePerformance.filter(emp => emp.department === selectedDepartment)
-              : mockEmployeePerformance.slice(0, 4)
+              ? employeeData.filter(emp => emp.department === selectedDepartment)
+              : employeeData.slice(0, 4)
             ).map((employee) => (
               <div key={employee.id} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
                 <div className="flex items-center space-x-3">
@@ -414,6 +459,31 @@ const ManagementPortal: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {apiEnabled && (
+        <div className="bg-white rounded-xl border border-gray-200 p-6">
+          <h3 className="text-lg font-bold text-gray-900 mb-1">Quotations awaiting approval</h3>
+          <p className="text-sm text-gray-600 mb-4">Quotes submitted by the sales team. Approved quotes count towards revenue.</p>
+          {pending.length === 0 ? (
+            <p className="text-sm text-gray-500">Nothing is waiting for approval.</p>
+          ) : (
+            <div className="space-y-3">
+              {pending.map(q => (
+                <div key={q.id} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
+                  <div>
+                    <div className="font-medium text-gray-900">{q.id} · {q.title}</div>
+                    <div className="text-sm text-gray-600">{q.customerName} · {q.department} · {inr(q.finalAmount)}</div>
+                  </div>
+                  <div className="flex space-x-2">
+                    <button onClick={() => decide(q, 'approved')} className="px-3 py-1.5 rounded-lg bg-green-600 text-white text-sm font-medium hover:bg-green-700">Approve</button>
+                    <button onClick={() => decide(q, 'rejected')} className="px-3 py-1.5 rounded-lg border border-red-300 text-red-600 text-sm font-medium hover:bg-red-50">Reject</button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 
@@ -469,14 +539,14 @@ const ManagementPortal: React.FC = () => {
                 <th className="text-right py-3 px-4 font-medium text-gray-900">Conversion</th>
                 <th className="text-right py-3 px-4 font-medium text-gray-900">Revenue</th>
                 <th className="text-right py-3 px-4 font-medium text-gray-900">Efficiency</th>
-                <th className="text-right py-3 px-4 font-medium text-gray-900">Satisfaction</th>
+                {!apiEnabled && <th className="text-right py-3 px-4 font-medium text-gray-900">Satisfaction</th>}
                 <th className="text-right py-3 px-4 font-medium text-gray-900">Rank</th>
               </tr>
             </thead>
             <tbody>
               {(selectedDepartment !== 'all'
-                ? mockEmployeePerformance.filter(emp => emp.department === selectedDepartment)
-                : mockEmployeePerformance
+                ? employeeData.filter(emp => emp.department === selectedDepartment)
+                : employeeData
               ).map((employee, index) => (
                 <tr key={employee.id} className="border-b border-gray-100 hover:bg-gray-50">
                   <td className="py-3 px-4">
@@ -515,12 +585,14 @@ const ManagementPortal: React.FC = () => {
                       <span className="text-sm text-gray-600">{employee.efficiency}%</span>
                     </div>
                   </td>
+                  {!apiEnabled && (
                   <td className="py-3 px-4 text-right">
                     <div className="flex items-center justify-end">
                       <Award className="h-4 w-4 text-amber-500 mr-1" />
-                      <span className="text-gray-900">{employee.clientSatisfaction}</span>
+                      <span className="text-gray-900">{employee.clientSatisfaction ?? '—'}</span>
                     </div>
                   </td>
+                  )}
                   <td className="py-3 px-4 text-right">
                     <span className={`px-2 py-1 rounded-full text-xs font-medium ${
                       employee.ranking <= 2 ? 'bg-gold-100 text-gold-800' : 
@@ -576,8 +648,8 @@ const ManagementPortal: React.FC = () => {
           <h3 className="text-lg font-bold text-gray-900 mb-4">Department Revenue Analysis</h3>
           <div className="space-y-4">
             {(selectedDepartment !== 'all'
-              ? mockDepartmentMetrics.filter(dept => dept.department === selectedDepartment)
-              : mockDepartmentMetrics
+              ? departmentData.filter(dept => dept.department === selectedDepartment)
+              : departmentData
             ).map((dept) => (
               <div key={dept.department} className="space-y-2">
                 <div className="flex justify-between items-center">
@@ -587,7 +659,7 @@ const ManagementPortal: React.FC = () => {
                 <div className="w-full bg-gray-200 rounded-full h-2">
                   <div 
                     className="bg-blue-600 h-2 rounded-full" 
-                    style={{ width: `${(dept.totalRevenue / Math.max(...mockDepartmentMetrics.map(d => d.totalRevenue))) * 100}%` }}
+                    style={{ width: `${(dept.totalRevenue / Math.max(...departmentData.map(d => d.totalRevenue))) * 100}%` }}
                   />
                 </div>
                 <div className="text-xs text-gray-500">
@@ -598,6 +670,30 @@ const ManagementPortal: React.FC = () => {
           </div>
         </div>
 
+{apiEnabled ? (
+        <div className="bg-white rounded-xl border border-gray-200 p-6">
+          <h3 className="text-lg font-bold text-gray-900 mb-4">Performance Summary</h3>
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 gap-4">
+              <div className="bg-blue-50 p-4 rounded-lg">
+                <div className="text-sm font-medium text-blue-900 mb-2">Conversion Rate</div>
+                <div className="text-2xl font-bold text-blue-900">{avgOf(d => d.averageConversionRate).toFixed(1)}%</div>
+                <div className="text-xs text-blue-600">Contacts that became customers</div>
+              </div>
+              <div className="bg-green-50 p-4 rounded-lg">
+                <div className="text-sm font-medium text-green-900 mb-2">Quote Approval Rate</div>
+                <div className="text-2xl font-bold text-green-900">{avgOf(d => d.efficiency).toFixed(1)}%</div>
+                <div className="text-xs text-green-600">Decided quotes that were approved</div>
+              </div>
+            </div>
+            <div className="bg-amber-50 p-4 rounded-lg">
+              <div className="text-sm font-medium text-amber-900 mb-2">Average Deal Size</div>
+              <div className="text-2xl font-bold text-amber-900">{inr(approvedQuotes ? sumRevenue / approvedQuotes : 0)}</div>
+              <div className="text-xs text-amber-600">Across {approvedQuotes} approved quotes</div>
+            </div>
+          </div>
+        </div>
+) : (
         <div className="bg-white rounded-xl border border-gray-200 p-6">
           <h3 className="text-lg font-bold text-gray-900 mb-4">Performance Trends</h3>
           <div className="space-y-4">
@@ -630,8 +726,28 @@ const ManagementPortal: React.FC = () => {
             </div>
           </div>
         </div>
+)}
+
       </div>
 
+{apiEnabled ? (
+      <div className="bg-white rounded-xl border border-gray-200 p-6">
+        <h3 className="text-lg font-bold text-gray-900 mb-4">Key Performance Indicators</h3>
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+          {[
+            ['Total Quotes', String(sumQuotes)],
+            ['Approved Quotes', String(approvedQuotes)],
+            ['Awaiting Approval', String(overview?.pendingApprovals ?? 0)],
+            ['Approved Revenue', inr(sumRevenue)]
+          ].map(([label, value]) => (
+            <div key={label} className="text-center">
+              <div className="text-2xl font-bold text-gray-900">{value}</div>
+              <div className="text-sm text-gray-600">{label}</div>
+            </div>
+          ))}
+        </div>
+      </div>
+) : (
       <div className="bg-white rounded-xl border border-gray-200 p-6">
         <h3 className="text-lg font-bold text-gray-900 mb-4">Key Performance Indicators</h3>
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
@@ -669,6 +785,8 @@ const ManagementPortal: React.FC = () => {
           </div>
         </div>
       </div>
+)}
+
     </div>
   );
 
@@ -700,8 +818,8 @@ const ManagementPortal: React.FC = () => {
           <h3 className="text-lg font-bold text-gray-900 mb-4">Workload Distribution</h3>
           <div className="space-y-4">
             {(selectedDepartment !== 'all'
-              ? mockResourceAllocation.filter(resource => resource.department === selectedDepartment)
-              : mockResourceAllocation
+              ? resourceData.filter(resource => resource.department === selectedDepartment)
+              : resourceData
             ).map((resource) => (
               <div key={resource.department} className="space-y-2">
                 <div className="flex justify-between items-center">
@@ -722,6 +840,19 @@ const ManagementPortal: React.FC = () => {
 
         <div className="bg-white rounded-xl border border-gray-200 p-6">
           <h3 className="text-lg font-bold text-gray-900 mb-4">Resource Alerts</h3>
+{apiEnabled ? (
+          <div className="space-y-3">
+            {resourceData.filter(r => selectedDepartment === 'all' || r.department === selectedDepartment).map(r => (
+              <div key={r.department} className={`flex items-center p-3 rounded-lg ${r.utilization >= 90 ? 'bg-red-50' : r.utilization >= 70 ? 'bg-gray-50' : 'bg-blue-50'}`}>
+                {r.utilization >= 90 ? <AlertTriangle className="h-5 w-5 text-red-600 mr-3" /> : r.utilization >= 70 ? <CheckCircle className="h-5 w-5 text-green-600 mr-3" /> : <Activity className="h-5 w-5 text-blue-600 mr-3" />}
+                <div>
+                  <div className="font-medium text-gray-900">{r.department}: {r.currentWorkload} open items</div>
+                  <div className="text-sm text-gray-700">{r.utilization}% of capacity. {r.recommendedAction}</div>
+                </div>
+              </div>
+            ))}
+          </div>
+) : (
           <div className="space-y-3">
             {selectedDepartment === 'all' || selectedDepartment === 'Ores and minerals' ? (
               <div className="flex items-center p-3 bg-red-50 rounded-lg">
@@ -763,6 +894,8 @@ const ManagementPortal: React.FC = () => {
               </div>
             )}
           </div>
+)}
+
         </div>
       </div>
 
@@ -782,13 +915,13 @@ const ManagementPortal: React.FC = () => {
             </thead>
             <tbody>
               {(selectedDepartment !== 'all'
-                ? mockResourceAllocation.filter(resource => resource.department === selectedDepartment)
-                : mockResourceAllocation
+                ? resourceData.filter(resource => resource.department === selectedDepartment)
+                : resourceData
               ).map((resource) => (
                 <tr key={resource.department} className="border-b border-gray-100">
                   <td className="py-3 px-4 text-gray-900">{resource.department}</td>
                   <td className="py-3 px-4 text-right text-gray-900">
-                    {mockDepartmentMetrics.find(d => d.department === resource.department)?.totalEmployees || 'N/A'}
+                    {departmentData.find(d => d.department === resource.department)?.totalEmployees || 'N/A'}
                   </td>
                   <td className="py-3 px-4 text-right text-gray-900">{resource.currentWorkload}</td>
                   <td className="py-3 px-4 text-right text-gray-900">{resource.capacity}</td>
@@ -826,6 +959,35 @@ const ManagementPortal: React.FC = () => {
       case 'resources':
         return renderResourceManagement();
       case 'forecasting':
+        if (apiEnabled) {
+          const f = overview?.forecast;
+          return (
+            <div className="space-y-6">
+              <div>
+                <h1 className="text-2xl font-bold text-gray-900">Revenue Forecasting</h1>
+                <p className="text-gray-600 mt-1">Approved and completed quotation revenue, with a straight-line projection from the last six months</p>
+              </div>
+              <div className="bg-white rounded-xl border border-gray-200 p-6">
+                {!f?.hasData ? (
+                  <p className="text-gray-600">There is no approved revenue yet. Approve some quotations and the forecast will appear here.</p>
+                ) : (
+                  <table className="w-full text-left">
+                    <thead><tr className="border-b border-gray-200 text-sm text-gray-600"><th className="py-2">Month</th><th className="py-2">Revenue</th><th className="py-2">Type</th></tr></thead>
+                    <tbody>
+                      {[...f.history.map((h: any) => ({ ...h, type: 'Actual' })), ...f.projection.map((p: any) => ({ ...p, type: 'Projected' }))].map((row: any) => (
+                        <tr key={row.month + row.type} className="border-b border-gray-100">
+                          <td className="py-2 text-gray-900">{row.month}</td>
+                          <td className="py-2 font-medium text-gray-900">{inr(row.revenue)}</td>
+                          <td className="py-2"><span className={`px-2 py-1 rounded-full text-xs font-medium ${row.type === 'Actual' ? 'bg-green-100 text-green-800' : 'bg-blue-100 text-blue-800'}`}>{row.type}</span></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </div>
+            </div>
+          );
+        }
         return (
           <div className="space-y-6">
             <div>

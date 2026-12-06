@@ -19,9 +19,9 @@ import { User as UserType } from '../../types';
 
 interface UserManagementProps {
   users: UserType[];
-  onCreateUser: (userData: Omit<UserType, 'id' | 'createdAt'>) => void;
-  onUpdateUser: (userId: string, userData: Partial<UserType>) => void;
-  onDeleteUser: (userId: string) => void;
+  onCreateUser: (userData: Omit<UserType, 'id' | 'createdAt'> & { password?: string }) => void | Promise<void>;
+  onUpdateUser: (userId: string, userData: Partial<UserType> & { password?: string }) => void | Promise<void>;
+  onDeleteUser: (userId: string) => void | Promise<void>;
   onShowNotification: (type: string, title: string, message?: string) => void;
 }
 
@@ -50,7 +50,8 @@ const UserManagement: React.FC<UserManagementProps> = ({
     lastName: '',
     role: 'sales' as const,
     department: '',
-    isActive: true
+    isActive: true,
+    password: ''
   });
 
   const departments = [
@@ -111,6 +112,12 @@ const UserManagement: React.FC<UserManagementProps> = ({
       newErrors.department = 'Department is required';
     }
 
+    if (showCreateForm && formData.password.length < 8) {
+      newErrors.password = 'Password must be at least 8 characters';
+    } else if (showEditForm && formData.password && formData.password.length < 8) {
+      newErrors.password = 'Password must be at least 8 characters';
+    }
+
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
@@ -123,7 +130,8 @@ const UserManagement: React.FC<UserManagementProps> = ({
       lastName: '',
       role: 'sales',
       department: '',
-      isActive: true
+      isActive: true,
+      password: ''
     });
     setErrors({});
   };
@@ -133,9 +141,7 @@ const UserManagement: React.FC<UserManagementProps> = ({
 
     setIsLoading(true);
     try {
-      await new Promise(resolve => setTimeout(resolve, 1000)); // Simulate API call
-      
-      onCreateUser({
+      await onCreateUser({
         ...formData,
         permissions: []
       });
@@ -144,7 +150,7 @@ const UserManagement: React.FC<UserManagementProps> = ({
       setShowCreateForm(false);
       resetForm();
     } catch (error) {
-      onShowNotification('error', 'Error', 'Failed to create user. Please try again.');
+      onShowNotification('error', 'Could not create user', error instanceof Error ? error.message : 'Please try again.');
     } finally {
       setIsLoading(false);
     }
@@ -155,16 +161,14 @@ const UserManagement: React.FC<UserManagementProps> = ({
 
     setIsLoading(true);
     try {
-      await new Promise(resolve => setTimeout(resolve, 1000)); // Simulate API call
-      
-      onUpdateUser(selectedUser.id, formData);
+      await onUpdateUser(selectedUser.id, formData);
       
       onShowNotification('success', 'User Updated', `User ${formData.firstName} ${formData.lastName} has been updated successfully`);
       setShowEditForm(false);
       setSelectedUser(null);
       resetForm();
     } catch (error) {
-      onShowNotification('error', 'Error', 'Failed to update user. Please try again.');
+      onShowNotification('error', 'Could not update user', error instanceof Error ? error.message : 'Please try again.');
     } finally {
       setIsLoading(false);
     }
@@ -175,15 +179,13 @@ const UserManagement: React.FC<UserManagementProps> = ({
 
     setIsLoading(true);
     try {
-      await new Promise(resolve => setTimeout(resolve, 1000)); // Simulate API call
-      
-      onDeleteUser(selectedUser.id);
+      await onDeleteUser(selectedUser.id);
       
       onShowNotification('success', 'User Deleted', `User ${selectedUser.firstName} ${selectedUser.lastName} has been deleted`);
       setShowDeleteConfirm(false);
       setSelectedUser(null);
     } catch (error) {
-      onShowNotification('error', 'Error', 'Failed to delete user. Please try again.');
+      onShowNotification('error', 'Could not delete user', error instanceof Error ? error.message : 'Please try again.');
     } finally {
       setIsLoading(false);
     }
@@ -203,7 +205,8 @@ const UserManagement: React.FC<UserManagementProps> = ({
       lastName: user.lastName,
       role: user.role,
       department: user.department,
-      isActive: user.isActive
+      isActive: user.isActive,
+      password: ''
     });
     setShowEditForm(true);
   };
@@ -442,6 +445,31 @@ const UserManagement: React.FC<UserManagementProps> = ({
                       </div>
                     )}
                   </div>
+
+                  {(showCreateForm || showEditForm) && (
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">
+                        {showCreateForm ? 'Temporary password' : 'New password (leave empty to keep)'}
+                        {showCreateForm && <span className="text-red-500"> *</span>}
+                      </label>
+                      <input
+                        type="password"
+                        autoComplete="new-password"
+                        value={formData.password}
+                        onChange={(e) => setFormData(prev => ({ ...prev, password: e.target.value }))}
+                        className={`w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent ${
+                          errors.password ? 'border-red-500' : 'border-gray-200'
+                        }`}
+                        placeholder="At least 8 characters"
+                      />
+                      {errors.password && (
+                        <div className="flex items-center mt-1 text-red-600 text-sm">
+                          <AlertCircle className="h-4 w-4 mr-1" />
+                          {errors.password}
+                        </div>
+                      )}
+                    </div>
+                  )}
 
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1">

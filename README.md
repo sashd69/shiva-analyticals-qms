@@ -19,8 +19,11 @@ npm install
 npm run dev
 ```
 
-## What this demo does not do
-- Data is sample data kept in the browser (localStorage). It is cleared on sign out.
-- Sign-in is a front-end demo, not real authentication.
-- There is no live database connection in this repository.
-- Some dashboard figures are fixed sample values, and some screens are unfinished.
+## Two modes
+**With the API (full application).** Set `VITE_API_URL` (see `.env.example`) and run the C# / SQL Server backend, `QuotationApi`.
+Sign-up, sign-in, contacts, quotations, approvals, samples, complaints, sales targets, users and the audit log are all stored in
+the database. Every dashboard figure is calculated from saved data, and each role only sees what it is allowed to.
+New accounts start empty. Roles: Sales and Support can sign up; Management and Admin accounts are created by an admin.
+
+**Without the API (public demo).** The hosted site has no backend, so it runs on sample data kept in the browser (localStorage).
+Sign-in there is a front-end demo, not real authentication.

@@ -16,11 +16,13 @@ import {
   MessageSquare,
   Shield,
   Building,
-  DollarSign
+  DollarSign,
+  Target
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import { UserRole } from '../../types';
+import { apiEnabled } from '../../services/api';
 
 interface HeaderProps {
   title: string;
@@ -57,6 +59,7 @@ const Header: React.FC<HeaderProps> = ({
           { id: 'dashboard', label: 'Dashboard', icon: Home },
           { id: 'contacts', label: 'Contact Log', icon: Users },
           { id: 'quotes', label: 'Quotations', icon: FileText },
+          ...(apiEnabled ? [{ id: 'targets', label: 'My Targets', icon: Target }] : []),
           { id: 'analytics', label: 'Analytics', icon: BarChart3 },
         ];
       case 'admin':
@@ -80,6 +83,7 @@ const Header: React.FC<HeaderProps> = ({
         return [
           { id: 'dashboard', label: 'Dashboard', icon: Home },
           { id: 'performance', label: 'Employee Performance', icon: Users },
+          { id: 'targets', label: 'Sales Targets', icon: Target },
           { id: 'analytics', label: 'Business Analytics', icon: BarChart3 },
           { id: 'resources', label: 'Resource Management', icon: Building },
           { id: 'forecasting', label: 'Revenue Forecasting', icon: DollarSign },

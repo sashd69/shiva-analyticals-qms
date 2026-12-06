@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { SalesTarget, MonthlyTarget } from '../../types';
 import { mockSalesTargets, calculateTargetProgress } from '../../data/targetMockData';
+import { api, apiEnabled } from '../../services/api';
 import { useNotifications } from '../../hooks/useNotifications';
 
 interface TargetManagementProps {
@@ -27,7 +28,8 @@ interface TargetManagementProps {
 }
 
 const TargetManagement: React.FC<TargetManagementProps> = ({ onShowNotification }) => {
-  const [targets, setTargets] = useState<SalesTarget[]>(mockSalesTargets);
+  const [targets, setTargets] = useState<SalesTarget[]>(apiEnabled ? [] : mockSalesTargets);
+  const [staff, setStaff] = useState<{ id: string; name: string; email: string; department: string }[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [yearFilter, setYearFilter] = useState<number>(new Date().getFullYear());
   const [showCreateForm, setShowCreateForm] = useState(false);
@@ -45,8 +47,15 @@ const TargetManagement: React.FC<TargetManagementProps> = ({ onShowNotification 
     notes: ''
   });
 
-  // Mock employees data
-  const employees = [
+  // With the API: targets and the sales team come from the database
+  useEffect(() => {
+    if (!apiEnabled) return;
+    api.getTargets().then(setTargets).catch(() => showError('Could not load targets from the server'));
+    api.getSalesStaff().then(setStaff).catch(() => undefined);
+  }, []);
+
+  // Mock employees data (prototype only)
+  const employees = apiEnabled ? staff : [
     { id: '1', name: 'Sarah Johnson', department: 'Food and agriculture' },
     { id: '2', name: 'Michael Chen', department: 'Ores and minerals' },
     { id: '3', name: 'Emma Wilson', department: 'Environmental' },
@@ -92,6 +101,23 @@ const TargetManagement: React.FC<TargetManagementProps> = ({ onShowNotification 
 
   const handleCreateTarget = async () => {
     if (!validateForm()) return;
+
+    if (apiEnabled) {
+      setIsLoading(true);
+      try {
+        const emp = staff.find(e => e.id === formData.employeeId);
+        const created = await api.createTarget({ employeeEmail: emp?.email, year: formData.year, annualTarget: formData.annualTarget, notes: formData.notes });
+        setTargets(prev => [...prev, created]);
+        (onShowNotification ?? ((t: string, ti: string, m?: string) => showSuccess(ti, m)))('success', 'Target Created', `Sales target for ${emp?.name} has been created successfully`);
+        setShowCreateForm(false);
+        resetForm();
+      } catch (error) {
+        showError('Could not create target', error instanceof Error ? error.message : undefined);
+      } finally {
+        setIsLoading(false);
+      }
+      return;
+    }
 
     setIsLoading(true);
     try {
@@ -149,6 +175,23 @@ const TargetManagement: React.FC<TargetManagementProps> = ({ onShowNotification 
 
   const handleUpdateTarget = async () => {
     if (!selectedTarget || !validateForm()) return;
+
+    if (apiEnabled) {
+      setIsLoading(true);
+      try {
+        const saved = await api.updateTarget(selectedTarget.id, { annualTarget: formData.annualTarget, notes: formData.notes });
+        setTargets(prev => prev.map(t => (t.id === saved.id ? saved : t)));
+        showSuccess('Target Updated', `Sales target for ${saved.employeeName} has been updated`);
+        setShowEditForm(false);
+        setSelectedTarget(null);
+        resetForm();
+      } catch (error) {
+        showError('Could not update target', error instanceof Error ? error.message : undefined);
+      } finally {
+        setIsLoading(false);
+      }
+      return;
+    }
 
     setIsLoading(true);
     try {
@@ -209,6 +252,20 @@ const TargetManagement: React.FC<TargetManagementProps> = ({ onShowNotification 
 
   const handleDeleteTarget = async (targetId: string) => {
     if (!window.confirm('Are you sure you want to delete this target? This action cannot be undone.')) {
+      return;
+    }
+
+    if (apiEnabled) {
+      setIsLoading(true);
+      try {
+        await api.deleteTarget(targetId);
+        setTargets(prev => prev.filter(t => t.id !== targetId));
+        showSuccess('Target Deleted', 'The sales target has been deleted');
+      } catch (error) {
+        showError('Could not delete target', error instanceof Error ? error.message : undefined);
+      } finally {
+        setIsLoading(false);
+      }
       return;
     }
 
@@ -340,7 +397,7 @@ const TargetManagement: React.FC<TargetManagementProps> = ({ onShowNotification 
               onChange={(e) => setYearFilter(parseInt(e.target.value))}
               className="border border-gray-200 rounded-lg px-3 py-2 focus:ring-2 focus:ring-black focus:border-transparent"
             >
-              {[2023, 2024, 2025].map(year => (
+              {Array.from({ length: 5 }, (_, i) => new Date().getFullYear() - 2 + i).map(year => (
                 <option key={year} value={year}>{year}</option>
               ))}
             </select>
@@ -569,7 +626,7 @@ const TargetManagement: React.FC<TargetManagementProps> = ({ onShowNotification 
                         errors.year ? 'border-red-500' : 'border-gray-200'
                       }`}
                     >
-                      {[2023, 2024, 2025, 2026].map(year => (
+                      {Array.from({ length: 5 }, (_, i) => new Date().getFullYear() - 2 + i).map(year => (
                         <option key={year} value={year}>{year}</option>
                       ))}
                     </select>
