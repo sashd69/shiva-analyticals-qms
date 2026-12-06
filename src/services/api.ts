@@ -20,9 +20,15 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
       ...init.headers
     }
   });
-  if (!res.ok) throw new Error(`API ${res.status}`);
-  return res.json() as Promise<T>;
+  if (!res.ok) {
+    // The server explains validation problems as { error: "..." }
+    const body = await res.json().catch(() => null);
+    throw new Error(body?.error ?? (res.status === 403 ? 'You are not allowed to do that' : `Request failed (${res.status})`));
+  }
+  return res.status === 204 ? (undefined as T) : (res.json() as Promise<T>);
 }
+
+const send = (method: string, body?: unknown): RequestInit => ({ method, body: body === undefined ? undefined : JSON.stringify(body) });
 
 export interface ApiUser {
   id: string;
@@ -56,8 +62,17 @@ export const api = {
     const body = await res.json().catch(() => null);
     return body?.error ?? `Sign up failed (${res.status})`;
   },
-  getContacts: () => request<any[]>('/api/portal/contacts'),
-  saveContacts: (contacts: any[]) => request('/api/portal/contacts', { method: 'PUT', body: JSON.stringify(contacts) }),
-  getQuotes: () => request<any[]>('/api/portal/quotes'),
-  saveQuotes: (quotes: any[]) => request('/api/portal/quotes', { method: 'PUT', body: JSON.stringify(quotes) })
+  getContacts: () => request<any[]>('/api/contacts'),
+  createContact: (contact: any) => request<any>('/api/contacts', send('POST', contact)),
+  updateContact: (id: string, contact: any) => request<any>(`/api/contacts/${encodeURIComponent(id)}`, send('PUT', contact)),
+  deleteContact: (id: string) => request<void>(`/api/contacts/${encodeURIComponent(id)}`, send('DELETE')),
+
+  getQuotes: () => request<any[]>('/api/quotes'),
+  createQuote: (quote: any) => request<any>('/api/quotes', send('POST', quote)),
+  updateQuote: (id: string, quote: any) => request<any>(`/api/quotes/${encodeURIComponent(id)}`, send('PUT', quote)),
+  duplicateQuote: (id: string) => request<any>(`/api/quotes/${encodeURIComponent(id)}/duplicate`, send('POST')),
+  deleteQuote: (id: string) => request<void>(`/api/quotes/${encodeURIComponent(id)}`, send('DELETE')),
+
+  getTests: () => request<any[]>('/api/tests'),
+  getSalesMetrics: (period: string) => request<any>(`/api/sales/metrics?period=${period}`)
 };

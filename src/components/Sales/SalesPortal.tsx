@@ -46,7 +46,7 @@ const SalesPortal: React.FC = () => {
   const [currentTimeframe, setCurrentTimeframe] = useState<'weekly' | 'monthly' | 'quarterly' | 'annual'>('monthly');
   const [timeframeData, setTimeframeData] = useState(mockMetrics);
   const [lastSaved, setLastSaved] = useState<string | null>(null);
-  const [dbReady, setDbReady] = useState(false);
+  const [apiMetrics, setApiMetrics] = useState<any>(null);
   const { notifications, removeNotification, showSuccess, showError } = useNotifications();
 
   // Check if department is selected
@@ -67,19 +67,18 @@ const SalesPortal: React.FC = () => {
   // Fetch data from Supabase
   useEffect(() => {
     const fetchData = async () => {
-      // With the C# API configured, the SQL Server database is the source of truth
+      // With the C# API configured, the SQL Server database is the only source of data
       if (apiEnabled) {
         try {
-          const [dbContacts, dbQuotes] = await Promise.all([api.getContacts(), api.getQuotes()]);
-          if (dbContacts.length > 0 || dbQuotes.length > 0) {
-            setContacts(dbContacts);
-            setQuotes(dbQuotes);
-            setDbReady(true);
-            return;
-          }
+          const [dbContacts, dbQuotes, metrics] = await Promise.all([api.getContacts(), api.getQuotes(), api.getSalesMetrics('monthly')]);
+          setContacts(dbContacts);
+          setQuotes(dbQuotes);
+          setApiMetrics(metrics);
         } catch (error) {
-          console.error('Could not reach the database API, using browser storage:', error);
+          console.error('Could not load data from the server:', error);
+          showError('Data Loading Error', 'Could not load your data from the server');
         }
+        return;
       }
 
       // Try to load data from localStorage first
@@ -120,8 +119,6 @@ const SalesPortal: React.FC = () => {
         console.error('Error fetching data:', error);
         showError('Data Loading Error', 'Failed to load your sales data');
       }
-      // First visit with an empty database: the sample data above gets saved to it
-      if (apiEnabled) setDbReady(true);
     };
     
     if (state.isAuthenticated) {
@@ -131,6 +128,7 @@ const SalesPortal: React.FC = () => {
   
   // Save data to localStorage whenever it changes
   useEffect(() => {
+    if (apiEnabled) return;
     if (contacts.length > 0) {
       saveContacts(contacts);
     }
@@ -143,16 +141,14 @@ const SalesPortal: React.FC = () => {
     setLastSaved(newLastSaved);
   }, [contacts, quotes]);
 
-  // Save to SQL Server shortly after each change (one write for a burst of edits)
-  useEffect(() => {
-    if (!apiEnabled || !dbReady) return;
-    const timer = setTimeout(() => {
-      Promise.all([api.saveContacts(contacts), api.saveQuotes(quotes)]).catch(error =>
-        console.error('Could not save to the database:', error)
-      );
-    }, 600);
-    return () => clearTimeout(timer);
-  }, [contacts, quotes, dbReady]);
+  const refreshMetrics = async (period = currentTimeframe) => {
+    try {
+      setApiMetrics(await api.getSalesMetrics(period));
+      setLastSaved(new Date().toISOString());
+    } catch (error) {
+      console.error('Could not refresh statistics:', error);
+    }
+  };
 
   const handleCreateContact = () => {
     setShowNewContactForm(true);
@@ -167,7 +163,18 @@ const SalesPortal: React.FC = () => {
   };
 
   const handleSaveContact = async (contactData: any) => {
-    // In a real app, this would make an API call
+    if (apiEnabled) {
+      try {
+        const created = await api.createContact({ ...contactData, department: state.selectedDepartment });
+        setContacts(prev => [created, ...prev]);
+        showSuccess('Contact Created', 'New contact has been added successfully');
+        setShowNewContactForm(false);
+        refreshMetrics();
+      } catch (error) {
+        showError('Could not save contact', error instanceof Error ? error.message : 'Please try again.');
+      }
+      return;
+    }
     try {
       console.log('Creating contact with data:', {
         salesEmployeeId: state.user?.id || '',
@@ -225,6 +232,18 @@ const SalesPortal: React.FC = () => {
   };
 
   const handleUpdateContact = async (contactData: any) => {
+    if (apiEnabled) {
+      try {
+        const saved = await api.updateContact(contactData.id, contactData);
+        setContacts(prev => prev.map(c => (c.id === saved.id ? saved : c)));
+        showSuccess('Contact Updated', 'Contact information has been saved successfully');
+        setShowContactEditor(null);
+        refreshMetrics();
+      } catch (error) {
+        showError('Could not update contact', error instanceof Error ? error.message : 'Please try again.');
+      }
+      return;
+    }
     try {
       const updatedContact = await contactService.updateContact(contactData.id, contactData);
 
@@ -251,7 +270,25 @@ const SalesPortal: React.FC = () => {
   };
 
   const handleSaveQuote = async (quoteData: any) => {
-    // In a real app, this would make an API call
+    if (apiEnabled) {
+      try {
+        if (quoteData.id) {
+          const saved = await api.updateQuote(quoteData.id, quoteData);
+          setQuotes(prev => prev.map(q => (q.id === saved.id ? saved : q)));
+          showSuccess('Quote Updated', 'Quote has been updated successfully');
+          setShowQuoteEditor(null);
+        } else {
+          const created = await api.createQuote({ ...quoteData, department: state.selectedDepartment });
+          setQuotes(prev => [created, ...prev]);
+          showSuccess('Quote Created', `Quote ${created.id} has been created and saved`);
+          setShowNewQuoteForm(false);
+        }
+        refreshMetrics();
+      } catch (error) {
+        showError('Could not save quote', error instanceof Error ? error.message : 'Please try again.');
+      }
+      return;
+    }
     try {
       let updatedQuote;
       
@@ -304,7 +341,18 @@ const SalesPortal: React.FC = () => {
     }
   };
 
-  const handleDeleteContact = (contact: CustomerContact) => {
+  const handleDeleteContact = async (contact: CustomerContact) => {
+    if (apiEnabled) {
+      try {
+        await api.deleteContact(contact.id);
+        setContacts(prev => prev.filter(c => c.id !== contact.id));
+        showSuccess('Contact Removed', `${contact.customerName} has been removed`);
+        refreshMetrics();
+      } catch (error) {
+        showError('Could not remove contact', error instanceof Error ? error.message : 'Please try again.');
+      }
+      return;
+    }
     const remaining = contacts.filter(c => c.id !== contact.id);
     setContacts(remaining);
     // Saved here too: the auto-save effect skips empty lists
@@ -313,6 +361,17 @@ const SalesPortal: React.FC = () => {
   };
 
   const handleDeleteQuote = async (quote: any) => {
+    if (apiEnabled) {
+      try {
+        await api.deleteQuote(quote.id);
+        setQuotes(prev => prev.filter(q => q.id !== quote.id));
+        showSuccess('Quote Deleted', `Quote ${quote.id} has been deleted`);
+        refreshMetrics();
+      } catch (error) {
+        showError('Could not delete quote', error instanceof Error ? error.message : 'Please try again.');
+      }
+      return;
+    }
     try {
       // In a real app, this would make an API call
       setQuotes(prev => prev.filter(q => q.id !== quote.id));
@@ -326,6 +385,17 @@ const SalesPortal: React.FC = () => {
   };
 
   const handleDuplicateQuote = async (quote: any) => {
+    if (apiEnabled) {
+      try {
+        const copy = await api.duplicateQuote(quote.id);
+        setQuotes(prev => [copy, ...prev]);
+        showSuccess('Quote Duplicated', `Quote ${quote.id} has been duplicated as ${copy.id}`);
+        refreshMetrics();
+      } catch (error) {
+        showError('Could not duplicate quote', error instanceof Error ? error.message : 'Please try again.');
+      }
+      return;
+    }
     try {
       const duplicatedQuote = {
         ...quote,
@@ -375,6 +445,7 @@ const SalesPortal: React.FC = () => {
   };
 
   const handleAutoSave = async (quoteId: string, data: any) => {
+    if (apiEnabled) return; // every edit is saved to the server when you press Save
     // Auto-save functionality
     try {
       // Only attempt to save if we have a valid quote ID
@@ -410,6 +481,10 @@ const SalesPortal: React.FC = () => {
 
   const generateTimeframeData = (timeframe: 'weekly' | 'monthly' | 'quarterly' | 'annual') => {
     setCurrentTimeframe(timeframe);
+    if (apiEnabled) {
+      refreshMetrics(timeframe);
+      return;
+    }
     
     // Generate mock data based on the selected timeframe
     let newData;
@@ -445,6 +520,13 @@ const SalesPortal: React.FC = () => {
   };
 
   const calculateMetrics = () => {
+    if (apiEnabled) {
+      return apiMetrics ?? {
+        period: currentTimeframe, totalContacts: 0, totalQuotes: 0, convertedQuotes: 0, conversionRate: 0,
+        totalRevenue: 0, averageQuoteValue: 0, monthlyTrend: [],
+        progressBreakdown: { initial_call: 0, offline_meeting: 0, quotation_phase: 0, negotiation: 0, closed_won: 0, closed_lost: 0 }
+      };
+    }
     // Calculate metrics based on actual data
     const totalContacts = contacts.length;
     const totalQuotes = quotes.length;
@@ -482,6 +564,19 @@ const SalesPortal: React.FC = () => {
     };
   };
 
+  // Dashboard figures: real statistics from the server, or the fixed prototype numbers without an API
+  const dash = apiMetrics?.dashboard;
+  const formatMoney = (n: number) =>
+    n >= 10000000 ? `₹${(n / 10000000).toFixed(2)}Cr` : n >= 100000 ? `₹${(n / 100000).toFixed(2)}L` : `₹${Math.round(n).toLocaleString('en-IN')}`;
+  const delta = (change: number | null | undefined, fallback: string) =>
+    apiEnabled
+      ? change == null ? null : (
+          <span className={`${change >= 0 ? 'text-green-600' : 'text-red-600'} text-sm font-medium`}>
+            {change >= 0 ? '+' : ''}{change}%
+          </span>
+        )
+      : <span className="text-green-600 text-sm font-medium">{fallback}</span>;
+
   const renderContent = () => {
     switch (activeSection) {
       case 'dashboard':
@@ -490,7 +585,7 @@ const SalesPortal: React.FC = () => {
             <div className="bg-black rounded-xl p-8 text-white">
               <h1 className="text-3xl font-bold mb-2">Welcome back, {state.user?.firstName}!</h1>
               <p className="text-gray-300 text-lg">
-                Here's your sales activity overview for today.
+                {apiEnabled ? "Here's your live sales activity, straight from the database." : "Here's your sales activity overview for today."}
               </p>
             </div>
             
@@ -498,36 +593,36 @@ const SalesPortal: React.FC = () => {
               <div className="bg-white rounded-xl border border-gray-200 p-6">
                 <div className="flex items-center justify-between mb-4">
                   <Users className="h-8 w-8 text-black" />
-                  <span className="text-green-600 text-sm font-medium">+12%</span>
+                  {delta(dash?.contactsChange, '+12%')}
                 </div>
-                <h3 className="text-2xl font-bold text-gray-900">156</h3>
+                <h3 className="text-2xl font-bold text-gray-900">{apiEnabled ? (dash?.totalContacts ?? 0) : 156}</h3>
                 <p className="text-gray-600">Total Contacts</p>
               </div>
               
               <div className="bg-white rounded-xl border border-gray-200 p-6">
                 <div className="flex items-center justify-between mb-4">
                   <FileText className="h-8 w-8 text-black" />
-                  <span className="text-green-600 text-sm font-medium">+8%</span>
+                  {delta(null, '+8%')}
                 </div>
-                <h3 className="text-2xl font-bold text-gray-900">42</h3>
+                <h3 className="text-2xl font-bold text-gray-900">{apiEnabled ? (dash?.activeQuotes ?? 0) : 42}</h3>
                 <p className="text-gray-600">Active Quotes</p>
               </div>
               
               <div className="bg-white rounded-xl border border-gray-200 p-6">
                 <div className="flex items-center justify-between mb-4">
                   <BarChart3 className="h-8 w-8 text-black" />
-                  <span className="text-green-600 text-sm font-medium">+15%</span>
+                  {delta(null, '+15%')}
                 </div>
-                <h3 className="text-2xl font-bold text-gray-900">68.5%</h3>
+                <h3 className="text-2xl font-bold text-gray-900">{apiEnabled ? `${dash?.conversionRate ?? 0}%` : '68.5%'}</h3>
                 <p className="text-gray-600">Conversion Rate</p>
               </div>
               
               <div className="bg-white rounded-xl border border-gray-200 p-6">
                 <div className="flex items-center justify-between mb-4">
                   <DollarSign className="h-8 w-8 text-black" />
-                  <span className="text-green-600 text-sm font-medium">+22%</span>
+                  {delta(dash?.revenueChange, '+22%')}
                 </div>
-                <h3 className="text-2xl font-bold text-gray-900">₹2.04Cr</h3>
+                <h3 className="text-2xl font-bold text-gray-900">{apiEnabled ? formatMoney(dash?.monthlyRevenue ?? 0) : '₹2.04Cr'}</h3>
                 <p className="text-gray-600">Monthly Revenue</p>
               </div>
             </div>
@@ -542,6 +637,7 @@ const SalesPortal: React.FC = () => {
             onEditContact={handleEditContact}
             onViewContact={handleViewContact}
             onDeleteContact={handleDeleteContact}
+            onUpdateContact={handleUpdateContact}
           />
         );
       case 'quotes':
@@ -595,7 +691,7 @@ const SalesPortal: React.FC = () => {
           {/* Last Saved Indicator */}
           {lastSaved && (
             <div className="fixed bottom-4 right-4 bg-gray-800 text-white px-3 py-1 rounded-lg text-xs opacity-70">
-              {apiEnabled ? 'Saved to SQL Server' : 'Last saved'}: {new Date(lastSaved).toLocaleTimeString()}
+              {apiEnabled ? 'Synced with SQL Server' : 'Last saved'}: {new Date(lastSaved).toLocaleTimeString()}
             </div>
           )}
           

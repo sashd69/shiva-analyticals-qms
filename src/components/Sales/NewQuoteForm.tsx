@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { Quote, QuoteTest, LaboratoryTest, CustomerContact } from '../../types';
 import { mockTests } from '../../data/mockData';
+import { api, apiEnabled } from '../../services/api';
 import { useAuth } from '../../contexts/AuthContext';
 import { calculateTax, convertNumberToWords } from '../../utils/numberToWords';
 
@@ -63,7 +64,13 @@ const NewQuoteForm: React.FC<NewQuoteFormProps> = ({ isOpen, onClose, contacts, 
     }));
   }, [state.selectedDepartment]);
 
-  const filteredTests = mockTests.filter(test => 
+  // Test catalogue: from the server database when connected, otherwise the bundled prototype list
+  const [catalogue, setCatalogue] = useState<LaboratoryTest[]>(apiEnabled ? [] : mockTests);
+  useEffect(() => {
+    if (apiEnabled) api.getTests().then(setCatalogue).catch(e => console.error('Could not load tests', e));
+  }, []);
+
+  const filteredTests = catalogue.filter(test => 
     test.name.toLowerCase().includes(testSearchTerm.toLowerCase()) ||
     test.category.toLowerCase().includes(testSearchTerm.toLowerCase())
   );

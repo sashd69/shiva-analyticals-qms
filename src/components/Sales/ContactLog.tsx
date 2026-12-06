@@ -22,6 +22,7 @@ interface ContactLogProps {
   onCreateContact: () => void;
   onEditContact: (contact: CustomerContact) => void;
   onViewContact: (contact: CustomerContact) => void;
+  onUpdateContact: (contact: CustomerContact) => void;
   onDeleteContact: (contact: CustomerContact) => void;
 }
 
@@ -30,6 +31,7 @@ const ContactLog: React.FC<ContactLogProps> = ({
   onCreateContact,
   onEditContact,
   onViewContact,
+  onUpdateContact,
   onDeleteContact
 }) => {
   const { state } = useAuth();
@@ -121,43 +123,10 @@ const ContactLog: React.FC<ContactLogProps> = ({
   };
 
   const handleUpdateContactStatus = (contactId: string, newStatus: ProgressStatus, notes?: string) => {
-    const updateStatus = async () => {
-      try {
-        // Find the contact to update
-        const contactToUpdate = contacts.find(c => c.id === contactId);
-        if (!contactToUpdate) return;
-        
-        // Create a new status history entry
-        const statusChange = {
-          id: `status-${Date.now()}`,
-          fromStatus: contactToUpdate.progressStatus,
-          toStatus: newStatus,
-          timestamp: new Date().toISOString(),
-          notes: notes || undefined,
-          changedBy: state.user?.firstName + ' ' + state.user?.lastName || 'User'
-        };
-        
-        // Update the contact with new status and history
-        const updatedContact = {
-          ...contactToUpdate,
-          progressStatus: newStatus,
-          updatedAt: new Date().toISOString(),
-          statusHistory: [...contactToUpdate.statusHistory, statusChange]
-        };
-        
-        await contactService.updateContact(contactId, updatedContact);
-        
-        // Update local state
-        setContacts(prev => prev.map(contact => contact.id === contactId ? updatedContact : contact));
-        
-        handleShowNotification('success', 'Status Updated', `Contact status changed to ${getStatusLabel(newStatus)}`);
-      } catch (error) {
-        console.error('Failed to update contact status:', error);
-        handleShowNotification('error', 'Update Failed', 'Could not update contact status. Please try again.');
-      }
-    };
-
-    updateStatus();
+    const contactToUpdate = contacts.find(c => c.id === contactId);
+    if (!contactToUpdate) return;
+    // The parent saves it; the server appends the status-history entry
+    onUpdateContact({ ...contactToUpdate, progressStatus: newStatus, statusNotes: notes } as CustomerContact);
   };
 
   const handleEditContactClick = (contact: CustomerContact) => {
