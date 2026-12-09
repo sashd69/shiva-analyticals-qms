@@ -127,6 +127,12 @@ const QuoteViewerModal: React.FC<QuoteViewerModalProps> = ({ quote, onClose }) =
                       <td className="p-2 text-right">{money(test.totalPrice)}</td>
                     </tr>
                   ))}
+                  <tr className="bg-gray-100 font-bold">
+                    <td colSpan={5} className="border-r border-black p-2 text-right">Sub Total, INR per Sample</td>
+                    <td className="border-r border-black p-2 text-right">{money(tests.reduce((sum, t) => sum + (t.unitPrice || 0), 0))}</td>
+                    <td className="border-r border-black p-2 text-right">{money(tests.reduce((sum, t) => sum + (t.discountedPrice ?? t.unitPrice ?? 0), 0))}</td>
+                    <td className="p-2"></td>
+                  </tr>
                 </tbody>
               </table>
             </div>
@@ -169,8 +175,8 @@ const QuoteViewerModal: React.FC<QuoteViewerModalProps> = ({ quote, onClose }) =
                 <tbody>
                   {termRows(quote).map(([k, v]) => (
                     <tr key={k} className="border-b border-black last:border-b-0">
-                      <td className="border-r border-black p-2 font-medium w-32">{k}</td>
-                      <td className="p-2">{v}</td>
+                      <td className="border-r border-black p-2 font-medium w-32 align-top">{k}</td>
+                      <td className="p-2 whitespace-pre-line">{v}</td>
                     </tr>
                   ))}
                 </tbody>

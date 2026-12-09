@@ -11,6 +11,8 @@ const inr = (n: number) => (n || 0).toLocaleString('en-IN', { maximumFractionDig
 export interface CompanyProfile {
   name: string; addressLine1: string; addressLine2: string; phone: string; email: string; website: string;
   msme: string; gst: string; pan: string; hsn: string; state: string;
+  /** Standard notes printed after the TAT; each new quote starts from them. */
+  quoteNotes: string;
   bankAccountName: string; bankName: string; bankBranch: string; bankAccountNumber: string;
   bankAccountType: string; bankIfsc: string; bankSwift: string;
 }
@@ -28,6 +30,11 @@ export const DEFAULT_PROFILE: CompanyProfile = {
   pan: 'AACCS8434K',
   hsn: '998346',
   state: 'Karnataka (KA)',
+  quoteNotes: [
+    'Sample Preparation Charges are not applicable where the Customer submits pulp samples of 300g having a particle size of less than 75 \u00b5m. In the case of rock and rock chip samples, the Customer shall provide a sample quantity ranging from 1.0 kg to 2.0 kg, as may be required by the Laboratory, depending upon the particle size, homogeneity, and representativeness of the material.',
+    'GST: 18% applicable on Invoice Value as per Govt. Rules, Sample Quantity: 300g in the case of pulp samples of <75 microns.',
+    'Please pack the samples suitably to ensure the integrity of the samples is maintained, avoiding intermixing of the samples due to mishandling during the transportation. May pack the samples in thick polythene covers sealed and further packed in thick cloth covers with indelible identification.'
+  ].join('\n\n'),
   bankAccountName: 'Shiva Analyticals (India) Private Limited',
   bankName: 'Kotak Mahindra Bank Ltd.',
   bankBranch: '',
@@ -65,6 +72,9 @@ export const termRows = (quote: Quote): string[][] => {
   const rows: string[][] = [];
   if (terms.sample) rows.push(['Note', `Sample quantity: ${terms.sample}`]);
   if (terms.tat) rows.push(['TAT', terms.tat]);
+  // The notes that follow the turnaround, exactly as typed
+  const notes = ((quote as Quote & { notesAfterTat?: string }).notesAfterTat ?? '').trim();
+  if (notes) rows.push(['Notes', notes]);
   rows.push(['Liability', 'Total liability of our lab is limited to the invoiced amount']);
   rows.push(['Payment', '100% advance or against Proforma Invoice before the testing is completed.']);
   return rows;
@@ -106,6 +116,13 @@ export const generateQuotePDF = (quote: Quote, profile: CompanyProfile = DEFAULT
   };
 
   header();
+  // Tables that run onto another page continue below the letterhead
+  const headed = new Set<number>([1]);   // pages that already have the letterhead (several tables can end up on one page)
+  const nextPage = () => {
+    const page = doc.getCurrentPageInfo().pageNumber;
+    if (!headed.has(page)) { headed.add(page); header(); }
+  };
+  const topMargin = { top: 40, left: L, right: 14 };
 
   // Reference line
   doc.setFontSize(10);
@@ -133,6 +150,7 @@ export const generateQuotePDF = (quote: Quote, profile: CompanyProfile = DEFAULT
   const attnY = 64 + wrappedCustomer.length * 4.6 + 3;
   autoTable(doc, {
     startY: attnY,
+    margin: topMargin, didDrawPage: nextPage,
     theme: 'grid',
     styles: { fontSize: 9, cellPadding: 1.8, lineColor: [150, 150, 150] },
     body: [[
@@ -150,12 +168,21 @@ export const generateQuotePDF = (quote: Quote, profile: CompanyProfile = DEFAULT
   // Tests table. The discount percentage is never printed: only the price before and after it.
   autoTable(doc, {
     startY: y + 9,
+    margin: topMargin, didDrawPage: nextPage,
     theme: 'grid',
     head: [['S.No', 'Product / Material', 'Parameter', 'Method', 'Qty', 'Price per sample (INR)', 'Volume based package discounted price (INR)', 'Amount (INR)']],
     body: (quote.tests as PdfTest[]).map((t, i) => [
       String(i + 1), t.productMaterial, t.testName, t.testMethod, String(t.quantity), inr(t.unitPrice), inr(t.discountedPrice ?? t.unitPrice), inr(t.totalPrice)
     ]),
+    foot: [[
+      { content: 'Sub Total, INR per Sample', colSpan: 5, styles: { halign: 'right' } },
+      inr((quote.tests as PdfTest[]).reduce((sum, t) => sum + (t.unitPrice || 0), 0)),
+      inr((quote.tests as PdfTest[]).reduce((sum, t) => sum + (t.discountedPrice ?? t.unitPrice ?? 0), 0)),
+      ''
+    ]],
+    showFoot: 'lastPage',
     headStyles: { fillColor: [43, 76, 126], fontSize: 7.5 },
+    footStyles: { fillColor: [235, 240, 248], textColor: [0, 0, 0], fontStyle: 'bold', fontSize: 8, halign: 'right' },
     styles: { fontSize: 8, cellPadding: 1.8, lineColor: [150, 150, 150] },
     columnStyles: {
       0: { cellWidth: 10 }, 1: { cellWidth: 26 }, 2: { cellWidth: 30 }, 3: { cellWidth: 26 },
@@ -180,7 +207,7 @@ export const generateQuotePDF = (quote: Quote, profile: CompanyProfile = DEFAULT
   autoTable(doc, {
     startY: (doc as any).lastAutoTable.finalY + 4,
     theme: 'plain',
-    margin: { left: W - 14 - 82 },
+    margin: { left: W - 14 - 82, top: 40 }, didDrawPage: nextPage,
     tableWidth: 82,
     styles: { fontSize: 9, cellPadding: 1.4 },
     columnStyles: { 1: { halign: 'right' } },
@@ -203,6 +230,7 @@ export const generateQuotePDF = (quote: Quote, profile: CompanyProfile = DEFAULT
   // Terms: sample quantity and turnaround as typed; no validity and no payment method
   autoTable(doc, {
     startY: y + 8,
+    margin: topMargin, didDrawPage: nextPage,
     theme: 'grid',
     head: [['Terms and Conditions', '']],
     headStyles: { fillColor: [43, 76, 126], fontSize: 9 },
@@ -214,6 +242,7 @@ export const generateQuotePDF = (quote: Quote, profile: CompanyProfile = DEFAULT
   // Bank details: every detail that has been filled in
   autoTable(doc, {
     startY: (doc as any).lastAutoTable.finalY + 6,
+    margin: topMargin, didDrawPage: nextPage,
     theme: 'grid',
     head: [['Bank Details', '']],
     headStyles: { fillColor: [43, 76, 126], fontSize: 9 },
@@ -222,15 +251,10 @@ export const generateQuotePDF = (quote: Quote, profile: CompanyProfile = DEFAULT
     body: bankRows(profile)
   });
 
-  // Company details page
-  doc.addPage();
-  header();
-  doc.setFontSize(10);
-  doc.setFont('helvetica', 'bold');
-  doc.text(`Our Reference Number: ${quote.id}`, L, 40);
-  doc.text(`Date: ${fmtDate(quote.createdAt)}`, R, 40, { align: 'right' });
+  // Company details follow the bank details (on a new page only when there is no room)
   autoTable(doc, {
-    startY: 46,
+    startY: (doc as any).lastAutoTable.finalY + 6,
+    margin: topMargin, didDrawPage: nextPage,
     theme: 'grid',
     head: [['Company Details', '']],
     headStyles: { fillColor: [43, 76, 126], fontSize: 9 },
@@ -239,6 +263,7 @@ export const generateQuotePDF = (quote: Quote, profile: CompanyProfile = DEFAULT
     body: companyRows(profile)
   });
   y = (doc as any).lastAutoTable.finalY + 8;
+  if (y > 270) { doc.addPage(); header(); y = 46; }
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(9);
   doc.text(`Please quote this number while making the payment: ${quote.id}`, L, y);

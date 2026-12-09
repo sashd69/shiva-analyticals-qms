@@ -100,10 +100,12 @@ export interface Quote {
   updatedAt: string;
   /** Quotations no longer carry a validity date; older ones may still have one. */
   expiresAt?: string;
-  /** Discount applied to every test line unless the line has its own. Not printed. */
+  /** Only used by quotes made before discounts became per test. Not printed. */
   discountPercent?: number;
   /** Turnaround printed on the quote, exactly as typed. */
   tat?: string;
+  /** Notes printed after the turnaround, exactly as typed (line breaks kept). */
+  notesAfterTat?: string;
   tests: QuoteTest[];
   totalAmount: number;
   additionalCharges: number;

@@ -101,6 +101,19 @@ const CompanyProfileEditor: React.FC<Props> = ({ canEdit, onNotify }) => {
       {section('Company', COMPANY_FIELDS)}
       {section('Bank details', BANK_FIELDS)}
 
+      <div className="bg-white rounded-xl border border-gray-200 p-6">
+        <h2 className="text-lg font-bold text-gray-900 mb-1">Standard notes printed after the TAT</h2>
+        <p className="text-sm text-gray-600 mb-3">Every new quotation starts with this text, and you can still change it on each quote. Separate paragraphs with a blank line.</p>
+        <textarea
+          rows={9}
+          maxLength={4000}
+          disabled={!canEdit || loading}
+          value={form.quoteNotes}
+          onChange={e => setForm({ ...form, quoteNotes: e.target.value })}
+          className={input}
+        />
+      </div>
+
       {error && <div className="flex items-center text-sm text-red-600"><AlertCircle className="h-4 w-4 mr-1" />{error}</div>}
       {canEdit && (
         <button type="submit" disabled={saving || loading} className="flex items-center px-5 py-2.5 bg-black text-white rounded-lg hover:bg-gray-800 disabled:opacity-50">

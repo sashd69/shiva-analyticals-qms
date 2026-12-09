@@ -9,16 +9,20 @@ interface QuoteEditorModalProps {
 }
 
 const QuoteEditorModal: React.FC<QuoteEditorModalProps> = ({ quote, onClose, onSave }) => {
+  // Discounts are per test. A quote made when there was one percentage for the whole quote keeps its prices:
+  // that percentage moves onto each test that had no percentage of its own.
+  const legacyQuoteDiscount = Number(quote.discountPercent) || 0;
   const [editedQuote, setEditedQuote] = useState({
     ...quote,
-    tests: [...quote.tests]
+    discountPercent: 0,
+    tests: quote.tests.map(t => ({ ...t, discountPercent: t.discountPercent ?? (legacyQuoteDiscount > 0 ? legacyQuoteDiscount : null) }))
   });
+  const [priceDrafts, setPriceDrafts] = useState<Record<string, string>>({});   // what is being typed in a discounted-price box
 
-  // The quote's discount % applies to every line unless a line has its own. It is only used to work out the price:
-  // the printed quote shows the discounted price, never the percentage.
+  // The discount % is only used to work out the price: the printed quote shows the price per sample and the
+  // volume based package discounted price, never the percentage.
   const round2 = (n: number) => Math.round(n * 100) / 100;
-  const quoteDiscount = Math.min(100, Math.max(0, Number(editedQuote.discountPercent) || 0));
-  const lineDiscount = (t: QuoteTest) => (t.discountPercent == null ? quoteDiscount : Math.min(100, Math.max(0, Number(t.discountPercent) || 0)));
+  const lineDiscount = (t: QuoteTest) => Math.min(100, Math.max(0, Number(t.discountPercent) || 0));
   const discountedPriceOf = (t: QuoteTest) => round2(t.unitPrice * (100 - lineDiscount(t)) / 100);
   const lineTotalOf = (t: QuoteTest) => round2(discountedPriceOf(t) * t.quantity);
 
@@ -53,8 +57,9 @@ const QuoteEditorModal: React.FC<QuoteEditorModalProps> = ({ quote, onClose, onS
       status: editedQuote.status,
       priority: editedQuote.priority,
       title: editedQuote.title,
-      discountPercent: quoteDiscount,
+      discountPercent: 0,
       tat: (editedQuote.tat ?? '').trim(),
+      notesAfterTat: (editedQuote.notesAfterTat ?? '').trim(),
       tests: editedQuote.tests.map(t => ({ ...t, discountedPrice: discountedPriceOf(t), totalPrice: lineTotalOf(t) })),
       notes: editedQuote.notes,
       totalAmount: subtotal,
@@ -99,20 +104,6 @@ const QuoteEditorModal: React.FC<QuoteEditorModalProps> = ({ quote, onClose, onS
                 className="w-full px-3 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
               />
             </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Volume discount % (not shown on the quote)
-              </label>
-              <input
-                type="number"
-                min="0"
-                max="100"
-                step="0.01"
-                value={editedQuote.discountPercent ?? ''}
-                onChange={(e) => setEditedQuote(prev => ({ ...prev, discountPercent: e.target.value === '' ? 0 : Number(e.target.value) }))}
-                className="w-full px-3 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-              />
-            </div>
             <div className="md:col-span-2">
               <label className="block text-sm font-medium text-gray-700 mb-1">
                 TAT (turnaround time) shown on the quote, printed exactly as typed
@@ -123,6 +114,18 @@ const QuoteEditorModal: React.FC<QuoteEditorModalProps> = ({ quote, onClose, onS
                 value={editedQuote.tat ?? ''}
                 onChange={(e) => setEditedQuote(prev => ({ ...prev, tat: e.target.value }))}
                 placeholder="e.g. 5-7 working days"
+                className="w-full px-3 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+              />
+            </div>
+            <div className="md:col-span-2">
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                Notes printed after the TAT
+              </label>
+              <textarea
+                rows={6}
+                maxLength={4000}
+                value={editedQuote.notesAfterTat ?? ''}
+                onChange={(e) => setEditedQuote(prev => ({ ...prev, notesAfterTat: e.target.value }))}
                 className="w-full px-3 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
               />
             </div>
@@ -196,8 +199,8 @@ const QuoteEditorModal: React.FC<QuoteEditorModalProps> = ({ quote, onClose, onS
                     <th className="border border-gray-200 p-3 text-left">Category</th>
                     <th className="border border-gray-200 p-3 text-left">Quantity</th>
                     <th className="border border-gray-200 p-3 text-left">Price per sample (₹)</th>
-                    <th className="border border-gray-200 p-3 text-left">This test's discount % (blank = quote's)</th>
-                    <th className="border border-gray-200 p-3 text-right">Volume based package discounted price (₹)</th>
+                    <th className="border border-gray-200 p-3 text-left">Discount % (not shown on the quote)</th>
+                    <th className="border border-gray-200 p-3 text-left">Volume based package discounted price (₹)</th>
                     <th className="border border-gray-200 p-3 text-right">Amount (₹)</th>
                     <th className="border border-gray-200 p-3 text-left">Actions</th>
                   </tr>
@@ -246,14 +249,29 @@ const QuoteEditorModal: React.FC<QuoteEditorModalProps> = ({ quote, onClose, onS
                           min="0"
                           max="100"
                           step="0.01"
-                          placeholder={String(quoteDiscount)}
-                          value={test.discountPercent ?? ''}
+                          placeholder="0"
+                          value={test.discountPercent == null ? '' : String(round2(test.discountPercent))}
                           onChange={(e) => handleTestChange(test.id, 'discountPercent', e.target.value === '' ? null : Number(e.target.value))}
                           className="w-full px-2 py-1 border border-gray-200 rounded focus:ring-1 focus:ring-blue-500"
                         />
                       </td>
-                      <td className="border border-gray-200 p-3 text-right font-medium">
-                        ₹{discountedPriceOf(test).toLocaleString('en-IN')}
+                      <td className="border border-gray-200 p-3">
+                        <input
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          value={priceDrafts[test.id] ?? String(discountedPriceOf(test))}
+                          onBlur={() => setPriceDrafts(prev => { const { [test.id]: _gone, ...rest } = prev; return rest; })}
+                          onChange={(e) => {
+                            // typing the discounted price sets the percentage that gives exactly that price
+                            setPriceDrafts(prev => ({ ...prev, [test.id]: e.target.value }));
+                            if (e.target.value.trim() === '') return;
+                            const typed = Number(e.target.value);
+                            if (!Number.isFinite(typed) || test.unitPrice <= 0) return;
+                            handleTestChange(test.id, 'discountPercent', Math.min(100, Math.max(0, (1 - typed / test.unitPrice) * 100)));
+                          }}
+                          className="w-full px-2 py-1 border border-gray-200 rounded text-right focus:ring-1 focus:ring-blue-500"
+                        />
                       </td>
                       <td className="border border-gray-200 p-3 text-right font-medium">
                         ₹{lineTotalOf(test).toLocaleString('en-IN')}
