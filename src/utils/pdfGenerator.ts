@@ -165,28 +165,21 @@ export const generateQuotePDF = (quote: Quote, profile: CompanyProfile = DEFAULT
   doc.text('Dear Sir/ Madam,', L, y);
   doc.text('We thank you for the enquiry and wish to quote our charges below:', L, y + 5);
 
-  // Tests table. The discount percentage is never printed: only the price before and after it.
+  // Tests table. Discounts are worked out while making the quote and never shown here:
+  // the price column is simply what the customer pays per sample.
   autoTable(doc, {
     startY: y + 9,
     margin: topMargin, didDrawPage: nextPage,
     theme: 'grid',
-    head: [['S.No', 'Product / Material', 'Parameter', 'Method', 'Qty', 'Price per sample (INR)', 'Volume based package discounted price (INR)', 'Amount (INR)']],
+    head: [['S.No', 'Product / Material', 'Parameter', 'Method', 'Qty', 'Price per sample (INR)', 'Amount (INR)']],
     body: (quote.tests as PdfTest[]).map((t, i) => [
-      String(i + 1), t.productMaterial, t.testName, t.testMethod, String(t.quantity), inr(t.unitPrice), inr(t.discountedPrice ?? t.unitPrice), inr(t.totalPrice)
+      String(i + 1), t.productMaterial, t.testName, t.testMethod, String(t.quantity), inr(t.discountedPrice ?? t.unitPrice), inr(t.totalPrice)
     ]),
-    foot: [[
-      { content: 'Sub Total, INR per Sample', colSpan: 5, styles: { halign: 'right' } },
-      inr((quote.tests as PdfTest[]).reduce((sum, t) => sum + (t.unitPrice || 0), 0)),
-      inr((quote.tests as PdfTest[]).reduce((sum, t) => sum + (t.discountedPrice ?? t.unitPrice ?? 0), 0)),
-      ''
-    ]],
-    showFoot: 'lastPage',
     headStyles: { fillColor: [43, 76, 126], fontSize: 7.5 },
-    footStyles: { fillColor: [235, 240, 248], textColor: [0, 0, 0], fontStyle: 'bold', fontSize: 8, halign: 'right' },
     styles: { fontSize: 8, cellPadding: 1.8, lineColor: [150, 150, 150] },
     columnStyles: {
-      0: { cellWidth: 10 }, 1: { cellWidth: 26 }, 2: { cellWidth: 30 }, 3: { cellWidth: 26 },
-      4: { cellWidth: 12, halign: 'right' }, 5: { cellWidth: 25, halign: 'right' }, 6: { cellWidth: 30, halign: 'right' }, 7: { cellWidth: 22, halign: 'right' }
+      0: { cellWidth: 10 }, 1: { cellWidth: 32 }, 2: { cellWidth: 36 }, 3: { cellWidth: 32 },
+      4: { cellWidth: 12, halign: 'right' }, 5: { cellWidth: 30, halign: 'right' }, 6: { cellWidth: 30, halign: 'right' }
     }
   });
 
@@ -240,8 +233,12 @@ export const generateQuotePDF = (quote: Quote, profile: CompanyProfile = DEFAULT
   });
 
   // Bank details: every detail that has been filled in
+  // Keep the bank table whole: if it will not fit under the terms, it starts a fresh page
+  let bankY = (doc as any).lastAutoTable.finalY + 6;
+  const bankHeight = 10 + bankRows(profile).length * 7;
+  if (bankY + bankHeight > doc.internal.pageSize.getHeight() - 12) { doc.addPage(); nextPage(); bankY = 46; }
   autoTable(doc, {
-    startY: (doc as any).lastAutoTable.finalY + 6,
+    startY: bankY,
     margin: topMargin, didDrawPage: nextPage,
     theme: 'grid',
     head: [['Bank Details', '']],

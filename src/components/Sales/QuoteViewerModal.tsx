@@ -110,7 +110,6 @@ const QuoteViewerModal: React.FC<QuoteViewerModalProps> = ({ quote, onClose }) =
                     <th className="border-r border-black p-2 text-left font-medium">Method</th>
                     <th className="border-r border-black p-2 text-right font-medium">Qty</th>
                     <th className="border-r border-black p-2 text-right font-medium">Price per sample (INR)</th>
-                    <th className="border-r border-black p-2 text-right font-medium">Volume based package discounted price (INR)</th>
                     <th className="p-2 text-right font-medium">Amount (INR)</th>
                   </tr>
                 </thead>
@@ -122,17 +121,10 @@ const QuoteViewerModal: React.FC<QuoteViewerModalProps> = ({ quote, onClose }) =
                       <td className="border-r border-black p-2">{test.testName}</td>
                       <td className="border-r border-black p-2">{test.testMethod}</td>
                       <td className="border-r border-black p-2 text-right">{test.quantity}</td>
-                      <td className="border-r border-black p-2 text-right">{money(test.unitPrice)}</td>
                       <td className="border-r border-black p-2 text-right">{money(test.discountedPrice ?? test.unitPrice)}</td>
                       <td className="p-2 text-right">{money(test.totalPrice)}</td>
                     </tr>
                   ))}
-                  <tr className="bg-gray-100 font-bold">
-                    <td colSpan={5} className="border-r border-black p-2 text-right">Sub Total, INR per Sample</td>
-                    <td className="border-r border-black p-2 text-right">{money(tests.reduce((sum, t) => sum + (t.unitPrice || 0), 0))}</td>
-                    <td className="border-r border-black p-2 text-right">{money(tests.reduce((sum, t) => sum + (t.discountedPrice ?? t.unitPrice ?? 0), 0))}</td>
-                    <td className="p-2"></td>
-                  </tr>
                 </tbody>
               </table>
             </div>
