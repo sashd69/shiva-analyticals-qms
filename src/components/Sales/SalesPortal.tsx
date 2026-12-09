@@ -24,6 +24,7 @@ import QuoteEditorModal from './QuoteEditorModal';
 import { NotificationContainer } from '../Common/Notification';
 import TargetDashboard from './TargetDashboard';
 import TestCatalogManager from './TestCatalogManager';
+import CompanyProfileEditor from './CompanyProfileEditor';
 import { useAuth } from '../../contexts/AuthContext';
 import { contactService, quoteService } from '../../services/database';
 import { useNotifications } from '../../hooks/useNotifications';
@@ -444,9 +445,9 @@ const SalesPortal: React.FC = () => {
     }
   };
 
-  const handleDownloadQuote = (quote: any) => {
+  const handleDownloadQuote = async (quote: any) => {
     try {
-      downloadQuotePDF(quote);
+      await downloadQuotePDF(quote);
       showSuccess('Download Complete', `PDF for quote ${quote.id} has been downloaded`);
     } catch (error) {
       showError('Error', 'Failed to download quote. Please try again.');
@@ -680,6 +681,13 @@ const SalesPortal: React.FC = () => {
             metrics={calculateMetrics()}
             onExportReport={handleExportReport}
             onGenerateTimeframeData={generateTimeframeData}
+          />
+        );
+      case 'company':
+        return (
+          <CompanyProfileEditor
+            canEdit={canEditCatalogue}
+            onNotify={(type, title, message) => (type === 'error' ? showError(title, message) : showSuccess(title, message))}
           />
         );
       case 'catalog':

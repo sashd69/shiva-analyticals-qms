@@ -39,6 +39,7 @@ import { User, SystemConfig, AuditLog } from '../../types';
 import { userService } from '../../services/database';
 import { api, apiEnabled } from '../../services/api';
 import TestCatalogManager from '../Sales/TestCatalogManager';
+import CompanyProfileEditor from '../Sales/CompanyProfileEditor';
 
 const AdminPortal: React.FC = () => {
   const { state, logout, requireDepartmentSelection } = useAuth();
@@ -301,6 +302,8 @@ const AdminPortal: React.FC = () => {
     switch (activeSection) {
       case 'dashboard':
         return renderDashboard();
+      case 'company':
+        return <CompanyProfileEditor canEdit onNotify={(type, title, message) => showNotification(type, title, message)} />;
       case 'catalog':
         return <TestCatalogManager canEdit onNotify={(type, title, message) => showNotification(type, title, message)} />;
       case 'users':

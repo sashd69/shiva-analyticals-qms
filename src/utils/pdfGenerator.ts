@@ -2,47 +2,89 @@ import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { Quote } from '../types';
 import { SHIVA_LOGO, SHIVA_LOGO_RATIO } from '../assets/shivaLogo';
-import { apiEnabled } from '../services/api';
+import { api, apiEnabled } from '../services/api';
 
 // The built-in PDF fonts have no rupee glyph, so amounts are printed as plain numbers under an "INR" heading.
 const inr = (n: number) => (n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
 
-const COMPANY = {
+/** Company and bank details printed on every quotation. They are edited on the "Company & Bank Details" screen. */
+export interface CompanyProfile {
+  name: string; addressLine1: string; addressLine2: string; phone: string; email: string; website: string;
+  msme: string; gst: string; pan: string; hsn: string; state: string;
+  bankAccountName: string; bankName: string; bankBranch: string; bankAccountNumber: string;
+  bankAccountType: string; bankIfsc: string; bankSwift: string;
+}
+
+/** Used when there is no server (the public demo) or it cannot be reached. Matches the server's starting values. */
+export const DEFAULT_PROFILE: CompanyProfile = {
   name: 'Shiva Analyticals (India) Private Limited',
-  address: 'Plot No.24D (P) & 34D, KIADB Industrial Area,',
-  city: 'Hoskote, Bangalore-562114, INDIA. Phone: +91-80-28015333',
-  contact: 'E-mail: info@shivaanalyticals.com; Web: www.shivaanalyticals.com',
+  addressLine1: 'Plot No.24D (P) & 34D, KIADB Industrial Area,',
+  addressLine2: 'Hoskote, Bangalore-562114, INDIA',
+  phone: '+91-80-28015333',
+  email: 'seetepalli.rao@shivaanalyticals.com',
+  website: 'www.shivaanalyticals.com',
   msme: 'UDYAM-KR-02-0000566',
   gst: '29AACCS8434K1ZV',
   pan: 'AACCS8434K',
   hsn: '998346',
   state: 'Karnataka (KA)',
-  bank: 'Kotak Mahindra Bank Ltd.',
-  account: '204044006280',
-  ifsc: 'KKBK0000422'
+  bankAccountName: 'Shiva Analyticals (India) Private Limited',
+  bankName: 'Kotak Mahindra Bank Ltd.',
+  bankBranch: '',
+  bankAccountNumber: '204044006280',
+  bankAccountType: '',
+  bankIfsc: 'KKBK0000422',
+  bankSwift: ''
 };
 
 const fmtDate = (iso: string) =>
   new Date(iso).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }).replace(/ /g, '-');
 
-const validityMonths = (quote: Quote) => {
-  const days = (new Date(quote.expiresAt).getTime() - new Date(quote.createdAt).getTime()) / 86400000;
-  return Math.max(1, Math.round(days / 30));
-};
+type PdfTest = Quote['tests'][number] & { discountedPrice?: number; tat?: string; sampleRequirements?: string };
 
-/** Terms taken from the tests on the quote: the longest turnaround, and every distinct sample quantity asked for. */
-const termsFromTests = (quote: Quote) => {
-  const tests = quote.tests as (Quote['tests'][number] & { sampleRequirements?: string })[];
-  const days = Math.max(0, ...tests.map(t => Number(t.turnaroundTime) || 0));
-  const samples = [...new Set(tests.map(t => (t.sampleRequirements ?? '').trim()).filter(Boolean))];
+/** Distinct, non-empty values in the order they first appear. */
+const distinct = (values: (string | undefined)[]) => [...new Set(values.map(v => (v ?? '').trim()).filter(Boolean))];
+
+/**
+ * Sample quantity and turnaround for the terms table. Both are printed exactly as typed: the turnaround
+ * on the quote if there is one, otherwise what the tests on it say. Nothing is invented when they are blank.
+ */
+const termsFromQuote = (quote: Quote) => {
+  const tests = quote.tests as PdfTest[];
+  if (!apiEnabled) return { sample: '500 gm', tat: 'Within 8 working days' };   // the public demo keeps its fixed wording
+  const quoteTat = ((quote as Quote & { tat?: string }).tat ?? '').trim();
   return {
-    sample: apiEnabled && samples.length > 0 ? samples.join('; ') : '500 gm',
-    tat: apiEnabled && days > 0 ? `${days} working days` : '8 working days'
+    sample: distinct(tests.map(t => t.sampleRequirements)).join('; '),
+    tat: quoteTat || distinct(tests.map(t => t.tat)).join('; ')
   };
 };
 
-export const generateQuotePDF = (quote: Quote): string => {
-  const terms = termsFromTests(quote);
+/** The Terms and Conditions rows, in order. No validity and no payment method; blank items are left out. */
+export const termRows = (quote: Quote): string[][] => {
+  const terms = termsFromQuote(quote);
+  const rows: string[][] = [];
+  if (terms.sample) rows.push(['Note', `Sample quantity: ${terms.sample}`]);
+  if (terms.tat) rows.push(['TAT', terms.tat]);
+  rows.push(['Liability', 'Total liability of our lab is limited to the invoiced amount']);
+  rows.push(['Payment', '100% advance or against Proforma Invoice before the testing is completed.']);
+  return rows;
+};
+
+/** Every bank detail that has been filled in. */
+export const bankRows = (profile: CompanyProfile): string[][] =>
+  [
+    ['Account name', profile.bankAccountName], ['Bank', profile.bankName], ['Branch', profile.bankBranch],
+    ['Account number', profile.bankAccountNumber], ['Account type', profile.bankAccountType],
+    ['IFSC code', profile.bankIfsc], ['SWIFT / BIC code', profile.bankSwift]
+  ].filter(r => (r[1] ?? '').trim() !== '');
+
+export const companyRows = (profile: CompanyProfile): string[][] =>
+  [
+    ['MSME registration number', profile.msme], ['GST ID', profile.gst], ['PAN Number', profile.pan],
+    ['HSN / SAC Code', profile.hsn], ['State Name', profile.state]
+  ].filter(r => (r[1] ?? '').trim() !== '');
+
+export const generateQuotePDF = (quote: Quote, profile: CompanyProfile = DEFAULT_PROFILE): string => {
   const doc = new jsPDF();
   const W = doc.internal.pageSize.getWidth();
   const L = 14;
@@ -53,12 +95,12 @@ export const generateQuotePDF = (quote: Quote): string => {
     doc.addImage(SHIVA_LOGO, 'PNG', L, 9, logoW, logoW / SHIVA_LOGO_RATIO);
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(14);
-    doc.text(COMPANY.name, W / 2, 16, { align: 'center' });
+    doc.text(profile.name, W / 2, 16, { align: 'center' });
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(9);
-    doc.text(COMPANY.address, W / 2, 21, { align: 'center' });
-    doc.text(COMPANY.city, W / 2, 25.5, { align: 'center' });
-    doc.text(COMPANY.contact, W / 2, 30, { align: 'center' });
+    doc.text(profile.addressLine1, W / 2, 21, { align: 'center' });
+    doc.text([profile.addressLine2, profile.phone ? `Phone: ${profile.phone}` : ''].filter(Boolean).join('. '), W / 2, 25.5, { align: 'center' });
+    doc.text([profile.email ? `E-mail: ${profile.email}` : '', profile.website ? `Web: ${profile.website}` : ''].filter(Boolean).join('; '), W / 2, 30, { align: 'center' });
     doc.setDrawColor(120);
     doc.line(L, 33, R, 33);
   };
@@ -105,33 +147,30 @@ export const generateQuotePDF = (quote: Quote): string => {
   doc.text('Dear Sir/ Madam,', L, y);
   doc.text('We thank you for the enquiry and wish to quote our charges below:', L, y + 5);
 
-  // Tests table
+  // Tests table. The discount percentage is never printed: only the price before and after it.
   autoTable(doc, {
     startY: y + 9,
     theme: 'grid',
-    head: [['S.No', 'Product / Material', 'Parameter', 'Method', 'Feasibility', 'Qty', 'Price / batch (INR)', 'Amount (INR)']],
-    body: quote.tests.map((t, i) => [
-      String(i + 1), t.productMaterial, t.testName, t.testMethod, 'Yes', String(t.quantity), inr(t.unitPrice), inr(t.totalPrice)
+    head: [['S.No', 'Product / Material', 'Parameter', 'Method', 'Qty', 'Price per sample (INR)', 'Volume based package discounted price (INR)', 'Amount (INR)']],
+    body: (quote.tests as PdfTest[]).map((t, i) => [
+      String(i + 1), t.productMaterial, t.testName, t.testMethod, String(t.quantity), inr(t.unitPrice), inr(t.discountedPrice ?? t.unitPrice), inr(t.totalPrice)
     ]),
-    headStyles: { fillColor: [43, 76, 126], fontSize: 8 },
+    headStyles: { fillColor: [43, 76, 126], fontSize: 7.5 },
     styles: { fontSize: 8, cellPadding: 1.8, lineColor: [150, 150, 150] },
     columnStyles: {
-      0: { cellWidth: 11 }, 4: { cellWidth: 19, halign: 'center' }, 5: { cellWidth: 11, halign: 'right' },
-      6: { halign: 'right' }, 7: { halign: 'right' }
+      0: { cellWidth: 10 }, 1: { cellWidth: 26 }, 2: { cellWidth: 30 }, 3: { cellWidth: 26 },
+      4: { cellWidth: 12, halign: 'right' }, 5: { cellWidth: 25, halign: 'right' }, 6: { cellWidth: 30, halign: 'right' }, 7: { cellWidth: 22, halign: 'right' }
     }
   });
 
   // Totals
   const summary: [string, string, boolean?][] = [['Sub Total', inr(quote.subtotal)]];
-  // Derived from the totals so the lines always add up
   const extra = quote.totalAmount - quote.subtotal;
-  if (extra > 0) {
-    summary.push(['Additional Charges', inr(extra)]);
-  }
+  if (extra > 0) summary.push(['Additional Charges', inr(extra)]);
   summary.push(['Total', inr(quote.totalAmount)]);
   if (quote.taxType === 'CGST_SGST') {
     summary.push([`CGST (${quote.cgstRate}%)`, inr(quote.cgstAmount)], [`SGST (${quote.sgstRate}%)`, inr(quote.sgstAmount)]);
-  } else {
+  } else if (quote.taxType === 'IGST') {
     summary.push([`IGST (${quote.igstRate}%)`, inr(quote.igstAmount)]);
   }
   summary.push(['Total Amount', inr(quote.totalAmount + quote.totalTaxAmount)]);
@@ -161,7 +200,7 @@ export const generateQuotePDF = (quote: Quote): string => {
   doc.setFont('helvetica', 'normal');
   doc.text(doc.splitTextToSize(quote.amountInWords || '', R - L - 20), L + 20, y);
 
-  // Terms
+  // Terms: sample quantity and turnaround as typed; no validity and no payment method
   autoTable(doc, {
     startY: y + 8,
     theme: 'grid',
@@ -169,14 +208,18 @@ export const generateQuotePDF = (quote: Quote): string => {
     headStyles: { fillColor: [43, 76, 126], fontSize: 9 },
     styles: { fontSize: 8.5, cellPadding: 1.8, lineColor: [150, 150, 150] },
     columnStyles: { 0: { cellWidth: 32, fontStyle: 'bold' } },
-    body: [
-      ['Note', `Sample quantity: ${terms.sample}`],
-      ['TAT', `Within ${terms.tat}`],
-      ['Validity', `This offer is valid for ${validityMonths(quote)} month(s) from the date of this quotation`],
-      ['Liability', 'Total liability of our lab is limited to the invoiced amount'],
-      ['Payment', '100% advance or Purchase Order required'],
-      ['Mode of Payment', `By NEFT/DD/Cheque in favour of "${COMPANY.name}". Payable at Hoskote, Bangalore`]
-    ]
+    body: termRows(quote)
+  });
+
+  // Bank details: every detail that has been filled in
+  autoTable(doc, {
+    startY: (doc as any).lastAutoTable.finalY + 6,
+    theme: 'grid',
+    head: [['Bank Details', '']],
+    headStyles: { fillColor: [43, 76, 126], fontSize: 9 },
+    styles: { fontSize: 8.5, cellPadding: 1.8, lineColor: [150, 150, 150] },
+    columnStyles: { 0: { cellWidth: 40, fontStyle: 'bold' } },
+    body: bankRows(profile)
   });
 
   // Company details page
@@ -193,16 +236,7 @@ export const generateQuotePDF = (quote: Quote): string => {
     headStyles: { fillColor: [43, 76, 126], fontSize: 9 },
     styles: { fontSize: 9, cellPadding: 2, lineColor: [150, 150, 150] },
     columnStyles: { 0: { cellWidth: 55, fontStyle: 'bold' } },
-    body: [
-      ['MSME registration number', COMPANY.msme],
-      ['GST ID', COMPANY.gst],
-      ['PAN Number', COMPANY.pan],
-      ['HSN / SAC Code', COMPANY.hsn],
-      ['State Name', COMPANY.state],
-      ['Bank', COMPANY.bank],
-      ['Bank Account No.', COMPANY.account],
-      ['IFSC Code', COMPANY.ifsc]
-    ]
+    body: companyRows(profile)
   });
   y = (doc as any).lastAutoTable.finalY + 8;
   doc.setFont('helvetica', 'normal');
@@ -215,8 +249,18 @@ export const generateQuotePDF = (quote: Quote): string => {
   return doc.output('datauristring');
 };
 
-export const downloadQuotePDF = (quote: Quote): void => {
-  const pdfOutput = generateQuotePDF(quote);
+/** Fetches the current company and bank details, so a change on the settings screen shows on the next download. */
+export const loadCompanyProfile = async (): Promise<CompanyProfile> => {
+  if (!apiEnabled) return DEFAULT_PROFILE;
+  try {
+    return { ...DEFAULT_PROFILE, ...(await api.getCompanyProfile()) };
+  } catch {
+    return DEFAULT_PROFILE;
+  }
+};
+
+export const downloadQuotePDF = async (quote: Quote): Promise<void> => {
+  const pdfOutput = generateQuotePDF(quote, await loadCompanyProfile());
 
   const link = document.createElement('a');
   link.href = pdfOutput;

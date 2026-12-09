@@ -60,14 +60,14 @@ const Header: React.FC<HeaderProps> = ({
           { id: 'dashboard', label: 'Dashboard', icon: Home },
           { id: 'contacts', label: 'Contact Log', icon: Users },
           { id: 'quotes', label: 'Quotations', icon: FileText },
-          ...(apiEnabled ? [{ id: 'targets', label: 'My Targets', icon: Target }, { id: 'catalog', label: 'Test Catalogue', icon: TestIcon }] : []),
+          ...(apiEnabled ? [{ id: 'targets', label: 'My Targets', icon: Target }, { id: 'catalog', label: 'Test Catalogue', icon: TestIcon }, { id: 'company', label: 'Company & Bank', icon: Building }] : []),
           { id: 'analytics', label: 'Analytics', icon: BarChart3 },
         ];
       case 'admin':
         return [
           { id: 'dashboard', label: 'Dashboard', icon: Home },
           { id: 'users', label: 'User Management', icon: Users },
-          ...(apiEnabled ? [{ id: 'catalog', label: 'Test Catalogue', icon: TestIcon }] : []),
+          ...(apiEnabled ? [{ id: 'catalog', label: 'Test Catalogue', icon: TestIcon }, { id: 'company', label: 'Company & Bank', icon: Building }] : []),
           { id: 'departments', label: 'Departments', icon: Building },
           { id: 'credentials', label: 'Login Credentials', icon: Shield },
           { id: 'system', label: 'System Config', icon: Settings },

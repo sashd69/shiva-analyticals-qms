@@ -83,9 +83,9 @@ const QuotationManager: React.FC<QuotationManagerProps> = ({
     }
   };
 
-  const handleDownloadQuote = (quote: Quote) => {
+  const handleDownloadQuote = async (quote: Quote) => {
     try {
-      downloadQuotePDF(quote);
+      await downloadQuotePDF(quote);
       setAutoSaveStatus(prev => ({
         ...prev,
         [quote.id]: 'Downloaded ' + new Date().toLocaleTimeString()
@@ -278,8 +278,8 @@ const QuotationManager: React.FC<QuotationManagerProps> = ({
             {/* Expiry warning */}
             <div className="flex items-center justify-between mb-4">
               <div className="text-sm text-gray-500">
-                <Clock className="h-4 w-4 inline mr-1" />
-                {getTimeUntilExpiry(quote.expiresAt)}
+                {/* Quotations no longer have a validity date; only older ones that still carry one show it */}
+                {quote.expiresAt && (<><Clock className="h-4 w-4 inline mr-1" />{getTimeUntilExpiry(quote.expiresAt)}</>)}
               </div>
               {quote.versionHistory && quote.versionHistory.length > 0 && (
                 <div className="flex items-center text-sm text-gray-500">

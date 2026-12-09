@@ -98,7 +98,12 @@ export interface Quote {
   status: QuoteStatus;
   createdAt: string;
   updatedAt: string;
-  expiresAt: string;
+  /** Quotations no longer carry a validity date; older ones may still have one. */
+  expiresAt?: string;
+  /** Discount applied to every test line unless the line has its own. Not printed. */
+  discountPercent?: number;
+  /** Turnaround printed on the quote, exactly as typed. */
+  tat?: string;
   tests: QuoteTest[];
   totalAmount: number;
   additionalCharges: number;
@@ -172,6 +177,13 @@ export interface QuoteTest {
   quantity: number;
   totalPrice: number;
   turnaroundTime: number;
+  /** Price after the volume discount, per sample. The discount percentage is kept for editing but never printed on the quote. */
+  discountedPrice?: number;
+  /** This line's own discount percentage; blank means follow the quote's. */
+  discountPercent?: number | null;
+  /** Turnaround as typed, for example "5-7 working days". */
+  tat?: string;
+  sampleRequirements?: string;
 }
 
 // Laboratory Test Types

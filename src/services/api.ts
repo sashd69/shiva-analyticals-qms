@@ -118,6 +118,9 @@ export const api = {
       allowSelfSignup: boolean; selfApproval: boolean; salesCanEditCatalogue: boolean; firstRun: boolean; signupRoles: string[]; showDemoAccounts: boolean;
     } | null>,
 
+  getCompanyProfile: () => request<Record<string, string>>('/api/company-profile'),
+  saveCompanyProfile: (profile: Record<string, string>) => request<Record<string, string>>('/api/company-profile', send('PUT', profile)),
+
   getTests: (includeInactive = false) => request<any[]>(`/api/tests${includeInactive ? '?includeInactive=true' : ''}`),
   createTest: (t: any) => request<any>('/api/tests', send('POST', t)),
   updateTest: (id: string, t: any) => request<any>(`/api/tests/${encodeURIComponent(id)}`, send('PUT', t)),

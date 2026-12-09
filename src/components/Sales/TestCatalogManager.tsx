@@ -12,6 +12,8 @@ interface CatalogTest {
   methodology: string;
   unitPrice: number;
   turnaroundTime: number;
+  /** Turnaround as typed, for example "5-7 working days". */
+  tat?: string;
   sampleRequirements: string;
   description: string;
   accreditation: string[];
@@ -25,7 +27,7 @@ interface Props {
 }
 
 const PAGE = 25;
-const EMPTY = { name: '', department: '', subcategory: '', methodology: '', unitPrice: '', turnaroundTime: '', sampleRequirements: '', description: '', accreditation: '', isActive: true };
+const EMPTY = { name: '', department: '', subcategory: '', methodology: '', unitPrice: '', tat: '', sampleRequirements: '', description: '', accreditation: '', isActive: true };
 
 /** Column names a spreadsheet may use, mapped to the fields the server expects. */
 const COLUMN_ALIASES: Record<string, string> = {
@@ -34,7 +36,8 @@ const COLUMN_ALIASES: Record<string, string> = {
   product: 'subcategory', material: 'subcategory', productmaterial: 'subcategory', 'product/material': 'subcategory', subcategory: 'subcategory',
   method: 'methodology', methodology: 'methodology', standard: 'methodology', testmethod: 'methodology',
   price: 'unitPrice', rate: 'unitPrice', unitprice: 'unitPrice', amount: 'unitPrice', 'price/batch': 'unitPrice', priceperbatch: 'unitPrice',
-  tat: 'turnaroundTime', turnaround: 'turnaroundTime', turnaroundtime: 'turnaroundTime', days: 'turnaroundTime',
+  'price/sample': 'unitPrice', pricepersample: 'unitPrice', persample: 'unitPrice',
+  tat: 'tat', turnaround: 'tat', turnaroundtime: 'tat', days: 'tat',
   sample: 'sampleRequirements', samplequantity: 'sampleRequirements', samplerequirements: 'sampleRequirements', sampleqty: 'sampleRequirements',
   description: 'description', details: 'description',
   accreditation: 'accreditation', accreditations: 'accreditation',
@@ -88,9 +91,9 @@ function tableToTests(table: string[][]): { tests: any[]; ignored: string[]; mis
 }
 
 const TEMPLATE = [
-  'Name,Department,Product/Material,Method,Price,TAT (days),Sample quantity,Description,Accreditation,Active',
-  'Protein,Pharmaceutical,Bakery products,Kjeldahl,7500,8,500 g,Crude protein,NABL,yes',
-  'Moisture,Food and agriculture,Bakery products,Oven drying,500,5,100 g,,,yes'
+  'Name,Department,Product/Material,Method,Price per sample,TAT,Sample quantity,Description,Accreditation,Active',
+  'Protein,Pharmaceutical,Bakery products,Kjeldahl,7500,8 working days,500 g,Crude protein,NABL,yes',
+  'Moisture,Food and agriculture,Bakery products,Oven drying,500,5-7 working days,100 g,,,yes'
 ].join('\r\n');
 
 const TestCatalogManager: React.FC<Props> = ({ canEdit, onNotify }) => {
@@ -140,7 +143,7 @@ const TestCatalogManager: React.FC<Props> = ({ canEdit, onNotify }) => {
   const openEdit = (t: CatalogTest) => {
     setForm({
       name: t.name, department: t.department, subcategory: t.subcategory ?? '', methodology: t.methodology ?? '',
-      unitPrice: String(t.unitPrice), turnaroundTime: String(t.turnaroundTime ?? ''), sampleRequirements: t.sampleRequirements ?? '',
+      unitPrice: String(t.unitPrice), tat: t.tat ?? (t.turnaroundTime ? `${t.turnaroundTime} working days` : ''), sampleRequirements: t.sampleRequirements ?? '',
       description: t.description ?? '', accreditation: (t.accreditation ?? []).join(', '), isActive: t.isActive
     });
     setFormError(null);
@@ -289,8 +292,8 @@ const TestCatalogManager: React.FC<Props> = ({ canEdit, onNotify }) => {
                 <th className="py-3 px-4">Department</th>
                 <th className="py-3 px-4">Product / material</th>
                 <th className="py-3 px-4">Method</th>
-                <th className="py-3 px-4 text-right">Price</th>
-                <th className="py-3 px-4 text-right">TAT (days)</th>
+                <th className="py-3 px-4 text-right">Price per sample</th>
+                <th className="py-3 px-4">TAT</th>
                 <th className="py-3 px-4">Sample</th>
                 {canEdit && <th className="py-3 px-4"></th>}
               </tr>
@@ -306,7 +309,7 @@ const TestCatalogManager: React.FC<Props> = ({ canEdit, onNotify }) => {
                   <td className="py-3 px-4 text-gray-700">{t.subcategory}</td>
                   <td className="py-3 px-4 text-gray-700">{t.methodology}</td>
                   <td className="py-3 px-4 text-right text-gray-900">₹{t.unitPrice.toLocaleString('en-IN')}</td>
-                  <td className="py-3 px-4 text-right text-gray-700">{t.turnaroundTime || '—'}</td>
+                  <td className="py-3 px-4 text-gray-700">{t.tat || '—'}</td>
                   <td className="py-3 px-4 text-gray-700">{t.sampleRequirements}</td>
                   {canEdit && (
                     <td className="py-3 px-4 whitespace-nowrap text-right">
@@ -366,12 +369,13 @@ const TestCatalogManager: React.FC<Props> = ({ canEdit, onNotify }) => {
                 <input className={input} maxLength={200} value={form.methodology} onChange={e => setForm({ ...form, methodology: e.target.value })} placeholder="e.g. IS 7219 or Kjeldahl" />
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Price per batch (₹) <span className="text-red-500">*</span></label>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Price per sample (₹) <span className="text-red-500">*</span></label>
                 <input className={input} required inputMode="decimal" value={form.unitPrice} onChange={e => setForm({ ...form, unitPrice: e.target.value })} placeholder="e.g. 7500" />
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Turnaround (working days)</label>
-                <input className={input} inputMode="numeric" value={form.turnaroundTime} onChange={e => setForm({ ...form, turnaroundTime: e.target.value })} placeholder="e.g. 8" />
+                <label className="block text-sm font-medium text-gray-700 mb-1">TAT (turnaround time)</label>
+                <input className={input} maxLength={100} value={form.tat} onChange={e => setForm({ ...form, tat: e.target.value })} placeholder="e.g. 5-7 working days" />
+                <p className="text-xs text-gray-500 mt-1">Printed on the quote exactly as you type it.</p>
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Sample quantity needed</label>
@@ -410,7 +414,7 @@ const TestCatalogManager: React.FC<Props> = ({ canEdit, onNotify }) => {
             </div>
 
             <ol className="text-sm text-gray-700 list-decimal pl-5 space-y-1">
-              <li>Put your tests in Excel with a header row. Needed columns: <b>Name</b>, <b>Department</b>, <b>Price</b>. Optional: Product/Material, Method, TAT (days), Sample quantity, Description, Accreditation, Active.</li>
+              <li>Put your tests in Excel with a header row. Needed columns: <b>Name</b>, <b>Department</b>, <b>Price</b>. Optional: Product/Material, Method, TAT (typed as you want it printed), Sample quantity, Description, Accreditation, Active.</li>
               <li>Save it as <b>CSV</b> (Excel: File → Save As → "CSV (Comma delimited)") and choose the file below. Or copy the cells in Excel and paste them into the box.</li>
               <li>Check the preview, then press Import. Tests already in the catalogue are skipped, never duplicated.</li>
             </ol>
@@ -443,7 +447,7 @@ const TestCatalogManager: React.FC<Props> = ({ canEdit, onNotify }) => {
                       <tbody>
                         {parsed.tests.slice(0, 5).map((t, i) => (
                           <tr key={i} className="border-t border-gray-100">
-                            <td className="p-2">{t.name}</td><td className="p-2">{t.department}</td><td className="p-2">{t.methodology}</td><td className="p-2">{t.unitPrice}</td><td className="p-2">{t.turnaroundTime}</td>
+                            <td className="p-2">{t.name}</td><td className="p-2">{t.department}</td><td className="p-2">{t.methodology}</td><td className="p-2">{t.unitPrice}</td><td className="p-2">{t.tat}</td>
                           </tr>
                         ))}
                       </tbody>

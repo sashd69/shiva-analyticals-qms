@@ -41,10 +41,11 @@ const NewQuoteForm: React.FC<NewQuoteFormProps> = ({ isOpen, onClose, contacts, 
     mobileNumber: '',
     title: '',
     status: 'draft' as const,
-    expiresAt: '',
     notes: '',
     priority: 'medium' as 'low' | 'medium' | 'high',
     additionalCharges: 0,
+    discountPercent: '',   // for the whole quote; a test line can have its own. Never printed.
+    tat: '',               // printed on the quote exactly as typed
     taxType: 'CGST_SGST' as 'CGST_SGST' | 'IGST' | 'LUT',
     department: '',
     departmentId: ''
@@ -77,7 +78,7 @@ const NewQuoteForm: React.FC<NewQuoteFormProps> = ({ isOpen, onClose, contacts, 
 
   // Typing a test straight into the quote (when it is not in the catalogue yet)
   const departments = useDepartments();
-  const emptyCustom = { name: '', subcategory: '', methodology: '', unitPrice: '', turnaroundTime: '', sampleRequirements: '', department: '', save: true };
+  const emptyCustom = { name: '', subcategory: '', methodology: '', unitPrice: '', tat: '', sampleRequirements: '', department: '', save: true };
   const [typing, setTyping] = useState(false);
   const [custom, setCustom] = useState(emptyCustom);
   const [customError, setCustomError] = useState<string | null>(null);
@@ -93,12 +94,11 @@ const NewQuoteForm: React.FC<NewQuoteFormProps> = ({ isOpen, onClose, contacts, 
     const price = Number(String(custom.unitPrice).replace(/[,₹\s]/g, ''));
     if (!custom.name.trim()) return setCustomError('Enter the test name.');
     if (custom.unitPrice.trim() === '' || !Number.isFinite(price) || price < 0) return setCustomError('Enter the price as a number, for example 7500.');
-    const days = Number(custom.turnaroundTime) || 0;
     const dept = custom.department || state.selectedDepartment || departments[0] || '';
 
-    let test: LaboratoryTest = {
+    let test: LaboratoryTest & { tat?: string } = {
       id: `custom-${Date.now()}`, name: custom.name.trim(), category: dept, subcategory: custom.subcategory.trim(), description: '',
-      unitPrice: price, turnaroundTime: days, accreditation: [], methodology: custom.methodology.trim(),
+      unitPrice: price, turnaroundTime: 0, tat: custom.tat.trim(), accreditation: [], methodology: custom.methodology.trim(),
       sampleRequirements: custom.sampleRequirements.trim(), isActive: true, popularity: 0, department: dept
     };
     if (apiEnabled && canSaveToCatalogue && custom.save) {
@@ -124,8 +124,24 @@ const NewQuoteForm: React.FC<NewQuoteFormProps> = ({ isOpen, onClose, contacts, 
     return !q || [test.name, test.category, test.subcategory, test.methodology].some(x => (x ?? '').toLowerCase().includes(q));
   });
 
+  // Discounts: the quote's percentage applies to every line unless the line has its own.
+  // The percentage is only for working out the price; the printed quote shows the discounted price, not the percentage.
+  const round2 = (n: number) => Math.round(n * 100) / 100;
+  const quoteDiscount = Math.min(100, Math.max(0, Number(formData.discountPercent) || 0));
+  const lineDiscount = (t: QuoteTest) => (t.discountPercent == null ? quoteDiscount : Math.min(100, Math.max(0, Number(t.discountPercent) || 0)));
+  const discountedPriceOf = (t: QuoteTest) => round2(t.unitPrice * (100 - lineDiscount(t)) / 100);
+  const lineTotalOf = (t: QuoteTest) => round2(discountedPriceOf(t) * t.quantity);
+
+  // The turnaround on the quote starts as what the chosen tests say, and is the typed text once he edits it
+  const [tatTouched, setTatTouched] = useState(false);
+  useEffect(() => {
+    if (tatTouched) return;
+    const fromTests = [...new Set(selectedTests.map(t => (t.tat ?? '').trim()).filter(Boolean))].join('; ');
+    setFormData(prev => (prev.tat === fromTests ? prev : { ...prev, tat: fromTests }));
+  }, [selectedTests, tatTouched]);
+
   const calculateTotals = () => {
-    const subtotal = selectedTests.reduce((sum, test) => sum + test.totalPrice, 0);
+    const subtotal = selectedTests.reduce((sum, test) => sum + lineTotalOf(test), 0);
     const totalAfterCharges = subtotal + formData.additionalCharges;
     
     const taxCalculation = calculateTax(totalAfterCharges, formData.taxType);
@@ -164,14 +180,12 @@ const NewQuoteForm: React.FC<NewQuoteFormProps> = ({ isOpen, onClose, contacts, 
     if (!formData.phoneNumber.trim()) {
       newErrors.phoneNumber = 'Phone number is required';
     }
-    if (!formData.expiresAt) {
-      newErrors.expiresAt = 'Expiry date is required';
-    } else {
-      const expiryDate = new Date(formData.expiresAt);
-      const today = new Date();
-      if (expiryDate <= today) {
-        newErrors.expiresAt = 'Expiry date must be in the future';
-      }
+    const quoteDiscount = formData.discountPercent.trim() === '' ? 0 : Number(formData.discountPercent);
+    if (!Number.isFinite(quoteDiscount) || quoteDiscount < 0 || quoteDiscount > 100) {
+      newErrors.discountPercent = 'Enter a discount between 0 and 100';
+    }
+    if (selectedTests.some(t => t.discountPercent != null && (!Number.isFinite(t.discountPercent) || t.discountPercent < 0 || t.discountPercent > 100))) {
+      newErrors.tests = 'A test discount must be between 0 and 100';
     }
     if (selectedTests.length === 0) {
       newErrors.tests = 'At least one test must be selected';
@@ -198,7 +212,9 @@ const NewQuoteForm: React.FC<NewQuoteFormProps> = ({ isOpen, onClose, contacts, 
       
       onSave({
         ...formData,
-        tests: selectedTests,
+        tests: selectedTests.map(t => ({ ...t, discountedPrice: discountedPriceOf(t), totalPrice: lineTotalOf(t) })),
+        discountPercent: quoteDiscount,
+        tat: formData.tat.trim(),
         totalAmount: totals.totalAfterCharges,
         subtotal: totals.subtotal,
         cgstRate: totals.cgstRate,
@@ -227,15 +243,17 @@ const NewQuoteForm: React.FC<NewQuoteFormProps> = ({ isOpen, onClose, contacts, 
         mobileNumber: '',
         title: '',
         status: 'draft',
-        expiresAt: '',
         notes: '',
         priority: 'medium',
         additionalCharges: 0,
+        discountPercent: '',
+        tat: '',
         taxType: 'CGST_SGST',
         department: state.selectedDepartment || '',
         departmentId: state.selectedDepartment || ''
       });
       setSelectedTests([]);
+      setTatTouched(false);
       
       onClose();
     } catch (error) {
@@ -269,7 +287,7 @@ const NewQuoteForm: React.FC<NewQuoteFormProps> = ({ isOpen, onClose, contacts, 
     const newQuoteTest: QuoteTest = {
       id: `${selectedTests.length + 1}`,
       testId: test.id,
-      productMaterial: test.subcategory || test.category,
+      productMaterial: test.subcategory || '',   // blank when none was typed; it can be filled in on the quote
       testName: test.name,
       testMethod: test.methodology,
       category: test.category,
@@ -277,6 +295,8 @@ const NewQuoteForm: React.FC<NewQuoteFormProps> = ({ isOpen, onClose, contacts, 
       quantity: 1,
       totalPrice: test.unitPrice,
       turnaroundTime: test.turnaroundTime,
+      tat: (test as LaboratoryTest & { tat?: string }).tat ?? (test.turnaroundTime ? `${test.turnaroundTime} working days` : ''),
+      discountPercent: null,
       // kept on the quote so its terms (sample quantity, turnaround) can be printed even if the test is later changed or deleted
       sampleRequirements: test.sampleRequirements
     } as QuoteTest;
@@ -327,18 +347,6 @@ const NewQuoteForm: React.FC<NewQuoteFormProps> = ({ isOpen, onClose, contacts, 
       setErrors(prev => ({ ...prev, [field]: '' }));
     }
   };
-
-  // Set default expiry date to 30 days from now
-  React.useEffect(() => {
-    if (!formData.expiresAt) {
-      const defaultExpiry = new Date();
-      defaultExpiry.setDate(defaultExpiry.getDate() + 30);
-      setFormData(prev => ({
-        ...prev,
-        expiresAt: defaultExpiry.toISOString().split('T')[0]
-      }));
-    }
-  }, []);
 
   if (!isOpen) return null;
 
@@ -534,21 +542,25 @@ const NewQuoteForm: React.FC<NewQuoteFormProps> = ({ isOpen, onClose, contacts, 
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Expiry Date <span className="text-red-500">*</span>
+                    Volume discount % (not shown on the quote)
                   </label>
                   <input
-                    type="date"
-                    value={formData.expiresAt}
-                    onChange={(e) => handleInputChange('expiresAt', e.target.value)}
-                    min={new Date().toISOString().split('T')[0]}
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="0.01"
+                    value={formData.discountPercent}
+                    onChange={(e) => handleInputChange('discountPercent', e.target.value)}
+                    placeholder="0"
                     className={`w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-black focus:border-transparent ${
-                      errors.expiresAt ? 'border-red-500' : 'border-gray-200'
+                      errors.discountPercent ? 'border-red-500' : 'border-gray-200'
                     }`}
                   />
-                  {errors.expiresAt && (
+                  <p className="text-xs text-gray-500 mt-1">Applies to every test. You can set a different % on a single test below.</p>
+                  {errors.discountPercent && (
                     <div className="flex items-center mt-1 text-red-600 text-sm">
                       <AlertCircle className="h-4 w-4 mr-1" />
-                      {errors.expiresAt}
+                      {errors.discountPercent}
                     </div>
                   )}
                 </div>
@@ -625,7 +637,7 @@ const NewQuoteForm: React.FC<NewQuoteFormProps> = ({ isOpen, onClose, contacts, 
                             <input className="w-full px-3 py-2 border border-gray-300 rounded-lg" value={custom.name} onChange={e => setCustom({ ...custom, name: e.target.value })} placeholder="e.g. Protein" />
                           </div>
                           <div>
-                            <label className="block text-sm text-gray-700 mb-1">Price per batch (₹) *</label>
+                            <label className="block text-sm text-gray-700 mb-1">Price per sample (₹) *</label>
                             <input className="w-full px-3 py-2 border border-gray-300 rounded-lg" inputMode="decimal" value={custom.unitPrice} onChange={e => setCustom({ ...custom, unitPrice: e.target.value })} placeholder="e.g. 7500" />
                           </div>
                           <div>
@@ -643,8 +655,8 @@ const NewQuoteForm: React.FC<NewQuoteFormProps> = ({ isOpen, onClose, contacts, 
                             <input className="w-full px-3 py-2 border border-gray-300 rounded-lg" value={custom.methodology} onChange={e => setCustom({ ...custom, methodology: e.target.value })} placeholder="e.g. Kjeldahl" />
                           </div>
                           <div>
-                            <label className="block text-sm text-gray-700 mb-1">Turnaround (working days)</label>
-                            <input className="w-full px-3 py-2 border border-gray-300 rounded-lg" inputMode="numeric" value={custom.turnaroundTime} onChange={e => setCustom({ ...custom, turnaroundTime: e.target.value })} placeholder="e.g. 8" />
+                            <label className="block text-sm text-gray-700 mb-1">TAT (turnaround time)</label>
+                            <input className="w-full px-3 py-2 border border-gray-300 rounded-lg" maxLength={100} value={custom.tat} onChange={e => setCustom({ ...custom, tat: e.target.value })} placeholder="e.g. 5-7 working days" />
                           </div>
                           <div>
                             <label className="block text-sm text-gray-700 mb-1">Sample quantity needed</label>
@@ -716,21 +728,23 @@ const NewQuoteForm: React.FC<NewQuoteFormProps> = ({ isOpen, onClose, contacts, 
                   <table className="w-full">
                     <thead className="bg-gray-50">
                       <tr>
-                        <th className="text-left py-3 px-4 font-medium text-gray-900">S.No</th>
-                        <th className="text-left py-3 px-4 font-medium text-gray-900">Product/Material/Parameter</th>
-                        <th className="text-left py-3 px-4 font-medium text-gray-900">Test Name</th>
-                        <th className="text-left py-3 px-4 font-medium text-gray-900">Test Method</th>
-                        <th className="text-left py-3 px-4 font-medium text-gray-900">Qty</th>
-                        <th className="text-left py-3 px-4 font-medium text-gray-900">Price/Batch (₹)</th>
-                        <th className="text-left py-3 px-4 font-medium text-gray-900">Total Amount (₹)</th>
-                        <th className="text-center py-3 px-4 font-medium text-gray-900">Actions</th>
+                        <th className="text-left py-3 px-3 font-medium text-gray-900">S.No</th>
+                        <th className="text-left py-3 px-3 font-medium text-gray-900">Product / Material</th>
+                        <th className="text-left py-3 px-3 font-medium text-gray-900">Parameter</th>
+                        <th className="text-left py-3 px-3 font-medium text-gray-900">Method</th>
+                        <th className="text-left py-3 px-3 font-medium text-gray-900">Qty</th>
+                        <th className="text-right py-3 px-3 font-medium text-gray-900">Price per sample (₹)</th>
+                        <th className="text-left py-3 px-3 font-medium text-gray-900">This test's discount % <span className="font-normal text-gray-500">(blank = quote's)</span></th>
+                        <th className="text-right py-3 px-3 font-medium text-gray-900">Volume based package discounted price (₹)</th>
+                        <th className="text-right py-3 px-3 font-medium text-gray-900">Amount (₹)</th>
+                        <th className="text-center py-3 px-3 font-medium text-gray-900">Actions</th>
                       </tr>
                     </thead>
                     <tbody>
                       {selectedTests.map((test, index) => (
                         <tr key={test.id} className="border-t border-gray-200">
-                          <td className="py-3 px-4">{index + 1}</td>
-                          <td className="py-3 px-4">
+                          <td className="py-3 px-3">{index + 1}</td>
+                          <td className="py-3 px-3">
                             <input
                               type="text"
                               value={test.productMaterial}
@@ -738,7 +752,7 @@ const NewQuoteForm: React.FC<NewQuoteFormProps> = ({ isOpen, onClose, contacts, 
                               className="w-full px-2 py-1 border border-gray-200 rounded focus:ring-1 focus:ring-black text-sm"
                             />
                           </td>
-                          <td className="py-3 px-4">
+                          <td className="py-3 px-3">
                             <input
                               type="text"
                               value={test.testName}
@@ -746,7 +760,7 @@ const NewQuoteForm: React.FC<NewQuoteFormProps> = ({ isOpen, onClose, contacts, 
                               className="w-full px-2 py-1 border border-gray-200 rounded focus:ring-1 focus:ring-black text-sm"
                             />
                           </td>
-                          <td className="py-3 px-4">
+                          <td className="py-3 px-3">
                             <input
                               type="text"
                               value={test.testMethod}
@@ -754,20 +768,32 @@ const NewQuoteForm: React.FC<NewQuoteFormProps> = ({ isOpen, onClose, contacts, 
                               className="w-full px-2 py-1 border border-gray-200 rounded focus:ring-1 focus:ring-black text-sm"
                             />
                           </td>
-                          <td className="py-3 px-4">
-                            <select
+                          <td className="py-3 px-3">
+                            <input
+                              type="number"
+                              min={1}
+                              step={1}
                               value={test.quantity}
-                              onChange={(e) => updateTestQuantity(test.id, parseInt(e.target.value))}
-                              className="w-20 px-2 py-1 border border-gray-200 rounded focus:ring-1 focus:ring-black text-sm"
-                            >
-                              {[...Array(100)].map((_, i) => (
-                                <option key={i + 1} value={i + 1}>{i + 1}</option>
-                              ))}
-                            </select>
+                              onChange={(e) => updateTestQuantity(test.id, Math.floor(Number(e.target.value)) || 1)}
+                              className="w-24 px-2 py-1 border border-gray-200 rounded focus:ring-1 focus:ring-black text-sm"
+                            />
                           </td>
-                          <td className="py-3 px-4 text-right font-medium">₹{test.unitPrice.toLocaleString()}</td>
-                          <td className="py-3 px-4 text-right font-bold">₹{test.totalPrice.toLocaleString()}</td>
-                          <td className="py-3 px-4 text-center">
+                          <td className="py-3 px-3 text-right font-medium">₹{test.unitPrice.toLocaleString('en-IN')}</td>
+                          <td className="py-3 px-3">
+                            <input
+                              type="number"
+                              min={0}
+                              max={100}
+                              step="0.01"
+                              placeholder={String(quoteDiscount)}
+                              value={test.discountPercent ?? ''}
+                              onChange={(e) => setSelectedTests(prev => prev.map(t => (t.id === test.id ? { ...t, discountPercent: e.target.value === '' ? null : Number(e.target.value) } : t)))}
+                              className="w-24 px-2 py-1 border border-gray-200 rounded focus:ring-1 focus:ring-black text-sm"
+                            />
+                          </td>
+                          <td className="py-3 px-3 text-right font-medium">₹{discountedPriceOf(test).toLocaleString('en-IN')}</td>
+                          <td className="py-3 px-3 text-right font-bold">₹{lineTotalOf(test).toLocaleString('en-IN')}</td>
+                          <td className="py-3 px-3 text-center">
                             <button
                               type="button"
                               onClick={() => removeTest(test.id)}
@@ -780,6 +806,24 @@ const NewQuoteForm: React.FC<NewQuoteFormProps> = ({ isOpen, onClose, contacts, 
                       ))}
                     </tbody>
                   </table>
+                </div>
+              )}
+
+              {/* Turnaround, printed on the quote exactly as typed */}
+              {selectedTests.length > 0 && (
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    TAT (turnaround time) shown on the quote
+                  </label>
+                  <input
+                    type="text"
+                    value={formData.tat}
+                    maxLength={500}
+                    onChange={(e) => { setTatTouched(true); handleInputChange('tat', e.target.value); }}
+                    placeholder="e.g. 5-7 working days"
+                    className="w-full px-3 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-black focus:border-transparent"
+                  />
+                  <p className="text-xs text-gray-500 mt-1">Whatever you type here is printed exactly as written. It starts from the tests you chose.</p>
                 </div>
               )}
             </div>
