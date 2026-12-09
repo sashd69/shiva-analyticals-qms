@@ -66,9 +66,10 @@ const NewQuoteForm: React.FC<NewQuoteFormProps> = ({ isOpen, onClose, contacts, 
 
   // Test catalogue: from the server database when connected, otherwise the bundled prototype list
   const [catalogue, setCatalogue] = useState<LaboratoryTest[]>(apiEnabled ? [] : mockTests);
+  // Reloaded every time the form opens, so tests added or changed in the Test Catalogue are always offered
   useEffect(() => {
-    if (apiEnabled) api.getTests().then(setCatalogue).catch(e => console.error('Could not load tests', e));
-  }, []);
+    if (apiEnabled && isOpen) api.getTests().then(setCatalogue).catch(e => console.error('Could not load tests', e));
+  }, [isOpen]);
 
   const filteredTests = catalogue.filter(test => {
     const q = testSearchTerm.trim().toLowerCase();
