@@ -17,7 +17,8 @@ import {
   Shield,
   Building,
   DollarSign,
-  Target
+  Target,
+  FlaskConical as TestIcon
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useNavigate } from 'react-router-dom';
@@ -59,13 +60,14 @@ const Header: React.FC<HeaderProps> = ({
           { id: 'dashboard', label: 'Dashboard', icon: Home },
           { id: 'contacts', label: 'Contact Log', icon: Users },
           { id: 'quotes', label: 'Quotations', icon: FileText },
-          ...(apiEnabled ? [{ id: 'targets', label: 'My Targets', icon: Target }] : []),
+          ...(apiEnabled ? [{ id: 'targets', label: 'My Targets', icon: Target }, { id: 'catalog', label: 'Test Catalogue', icon: TestIcon }] : []),
           { id: 'analytics', label: 'Analytics', icon: BarChart3 },
         ];
       case 'admin':
         return [
           { id: 'dashboard', label: 'Dashboard', icon: Home },
           { id: 'users', label: 'User Management', icon: Users },
+          ...(apiEnabled ? [{ id: 'catalog', label: 'Test Catalogue', icon: TestIcon }] : []),
           { id: 'departments', label: 'Departments', icon: Building },
           { id: 'credentials', label: 'Login Credentials', icon: Shield },
           { id: 'system', label: 'System Config', icon: Settings },

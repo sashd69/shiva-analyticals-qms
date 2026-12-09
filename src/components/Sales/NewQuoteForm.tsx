@@ -70,10 +70,10 @@ const NewQuoteForm: React.FC<NewQuoteFormProps> = ({ isOpen, onClose, contacts, 
     if (apiEnabled) api.getTests().then(setCatalogue).catch(e => console.error('Could not load tests', e));
   }, []);
 
-  const filteredTests = catalogue.filter(test => 
-    test.name.toLowerCase().includes(testSearchTerm.toLowerCase()) ||
-    test.category.toLowerCase().includes(testSearchTerm.toLowerCase())
-  );
+  const filteredTests = catalogue.filter(test => {
+    const q = testSearchTerm.trim().toLowerCase();
+    return !q || [test.name, test.category, test.subcategory, test.methodology].some(x => (x ?? '').toLowerCase().includes(q));
+  });
 
   const calculateTotals = () => {
     const subtotal = selectedTests.reduce((sum, test) => sum + test.totalPrice, 0);
@@ -220,15 +220,17 @@ const NewQuoteForm: React.FC<NewQuoteFormProps> = ({ isOpen, onClose, contacts, 
     const newQuoteTest: QuoteTest = {
       id: `${selectedTests.length + 1}`,
       testId: test.id,
-      productMaterial: test.category,
+      productMaterial: test.subcategory || test.category,
       testName: test.name,
       testMethod: test.methodology,
       category: test.category,
       unitPrice: test.unitPrice,
       quantity: 1,
       totalPrice: test.unitPrice,
-      turnaroundTime: test.turnaroundTime
-    };
+      turnaroundTime: test.turnaroundTime,
+      // kept on the quote so its terms (sample quantity, turnaround) can be printed even if the test is later changed or deleted
+      sampleRequirements: test.sampleRequirements
+    } as QuoteTest;
     
     setSelectedTests(prev => [...prev, newQuoteTest]);
     setShowTestSelector(false);
@@ -572,6 +574,14 @@ const NewQuoteForm: React.FC<NewQuoteFormProps> = ({ isOpen, onClose, contacts, 
                   </div>
                   
                   <div className="max-h-60 overflow-y-auto space-y-2">
+                    {catalogue.length === 0 && (
+                      <div className="p-4 text-sm text-gray-600 bg-white rounded-lg border border-gray-200">
+                        There are no tests in the catalogue yet. Close this form and open <b>Test Catalogue</b> in the menu to add your tests.
+                      </div>
+                    )}
+                    {catalogue.length > 0 && filteredTests.length === 0 && (
+                      <div className="p-4 text-sm text-gray-600">No test matches "{testSearchTerm}".</div>
+                    )}
                     {filteredTests.map(test => (
                       <div
                         key={test.id}
@@ -580,7 +590,7 @@ const NewQuoteForm: React.FC<NewQuoteFormProps> = ({ isOpen, onClose, contacts, 
                       >
                         <div>
                           <div className="font-medium text-gray-900">{test.name}</div>
-                          <div className="text-sm text-gray-600">{test.category} • {test.methodology}</div>
+                          <div className="text-sm text-gray-600">{[test.category, test.subcategory, test.methodology].filter(Boolean).join(' • ')}</div>
                         </div>
                         <div className="text-right">
                           <div className="font-bold text-gray-900">₹{test.unitPrice.toLocaleString()}</div>

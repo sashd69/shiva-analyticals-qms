@@ -38,6 +38,7 @@ import EmployeeLoginTable from './EmployeeLoginTable';
 import { User, SystemConfig, AuditLog } from '../../types';
 import { userService } from '../../services/database';
 import { api, apiEnabled } from '../../services/api';
+import TestCatalogManager from '../Sales/TestCatalogManager';
 
 const AdminPortal: React.FC = () => {
   const { state, logout, requireDepartmentSelection } = useAuth();
@@ -300,6 +301,8 @@ const AdminPortal: React.FC = () => {
     switch (activeSection) {
       case 'dashboard':
         return renderDashboard();
+      case 'catalog':
+        return <TestCatalogManager canEdit onNotify={(type, title, message) => showNotification(type, title, message)} />;
       case 'users':
         return (
           <UserManagement

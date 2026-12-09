@@ -115,9 +115,14 @@ export const api = {
 
   getPublicSettings: () =>
     fetch(`${BASE}/api/public-settings`).then(r => (r.ok ? r.json() : null)).catch(() => null) as Promise<{
-      allowSelfSignup: boolean; selfApproval: boolean; firstRun: boolean; signupRoles: string[]; showDemoAccounts: boolean;
+      allowSelfSignup: boolean; selfApproval: boolean; salesCanEditCatalogue: boolean; firstRun: boolean; signupRoles: string[]; showDemoAccounts: boolean;
     } | null>,
 
-  getTests: () => request<any[]>('/api/tests'),
+  getTests: (includeInactive = false) => request<any[]>(`/api/tests${includeInactive ? '?includeInactive=true' : ''}`),
+  createTest: (t: any) => request<any>('/api/tests', send('POST', t)),
+  updateTest: (id: string, t: any) => request<any>(`/api/tests/${encodeURIComponent(id)}`, send('PUT', t)),
+  deleteTest: (id: string) => request<void>(`/api/tests/${encodeURIComponent(id)}`, send('DELETE')),
+  importTests: (rows: any[]) =>
+    request<{ created: number; skipped: number; errors: { row: number; message: string }[] }>('/api/tests/import', send('POST', { rows })),
   getSalesMetrics: (period: string) => request<any>(`/api/sales/metrics?period=${period}`)
 };

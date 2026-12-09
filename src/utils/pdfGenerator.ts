@@ -2,6 +2,7 @@ import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { Quote } from '../types';
 import { SHIVA_LOGO, SHIVA_LOGO_RATIO } from '../assets/shivaLogo';
+import { apiEnabled } from '../services/api';
 
 // The built-in PDF fonts have no rupee glyph, so amounts are printed as plain numbers under an "INR" heading.
 const inr = (n: number) => (n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
@@ -29,7 +30,19 @@ const validityMonths = (quote: Quote) => {
   return Math.max(1, Math.round(days / 30));
 };
 
+/** Terms taken from the tests on the quote: the longest turnaround, and every distinct sample quantity asked for. */
+const termsFromTests = (quote: Quote) => {
+  const tests = quote.tests as (Quote['tests'][number] & { sampleRequirements?: string })[];
+  const days = Math.max(0, ...tests.map(t => Number(t.turnaroundTime) || 0));
+  const samples = [...new Set(tests.map(t => (t.sampleRequirements ?? '').trim()).filter(Boolean))];
+  return {
+    sample: apiEnabled && samples.length > 0 ? samples.join('; ') : '500 gm',
+    tat: apiEnabled && days > 0 ? `${days} working days` : '8 working days'
+  };
+};
+
 export const generateQuotePDF = (quote: Quote): string => {
+  const terms = termsFromTests(quote);
   const doc = new jsPDF();
   const W = doc.internal.pageSize.getWidth();
   const L = 14;
@@ -157,8 +170,8 @@ export const generateQuotePDF = (quote: Quote): string => {
     styles: { fontSize: 8.5, cellPadding: 1.8, lineColor: [150, 150, 150] },
     columnStyles: { 0: { cellWidth: 32, fontStyle: 'bold' } },
     body: [
-      ['Note', 'Sample quantity: 500 gm'],
-      ['TAT', 'Within 8 working days'],
+      ['Note', `Sample quantity: ${terms.sample}`],
+      ['TAT', `Within ${terms.tat}`],
       ['Validity', `This offer is valid for ${validityMonths(quote)} month(s) from the date of this quotation`],
       ['Liability', 'Total liability of our lab is limited to the invoiced amount'],
       ['Payment', '100% advance or Purchase Order required'],

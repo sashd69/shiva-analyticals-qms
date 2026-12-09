@@ -23,6 +23,7 @@ import QuoteViewerModal from './QuoteViewerModal';
 import QuoteEditorModal from './QuoteEditorModal';
 import { NotificationContainer } from '../Common/Notification';
 import TargetDashboard from './TargetDashboard';
+import TestCatalogManager from './TestCatalogManager';
 import { useAuth } from '../../contexts/AuthContext';
 import { contactService, quoteService } from '../../services/database';
 import { useNotifications } from '../../hooks/useNotifications';
@@ -48,9 +49,10 @@ const SalesPortal: React.FC = () => {
   const [lastSaved, setLastSaved] = useState<string | null>(null);
   const [apiMetrics, setApiMetrics] = useState<any>(null);
   const [selfApproval, setSelfApproval] = useState(false);
+  const [canEditCatalogue, setCanEditCatalogue] = useState(false);
 
   useEffect(() => {
-    if (apiEnabled) api.getPublicSettings().then(s => setSelfApproval(Boolean(s?.selfApproval)));
+    if (apiEnabled) api.getPublicSettings().then(s => { setSelfApproval(Boolean(s?.selfApproval)); setCanEditCatalogue(Boolean(s?.salesCanEditCatalogue)); });
   }, []);
   const { notifications, removeNotification, showSuccess, showError } = useNotifications();
 
@@ -678,6 +680,13 @@ const SalesPortal: React.FC = () => {
             metrics={calculateMetrics()}
             onExportReport={handleExportReport}
             onGenerateTimeframeData={generateTimeframeData}
+          />
+        );
+      case 'catalog':
+        return (
+          <TestCatalogManager
+            canEdit={canEditCatalogue}
+            onNotify={(type, title, message) => (type === 'error' ? showError(title, message) : showSuccess(title, message))}
           />
         );
       case 'targets':
