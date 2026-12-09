@@ -152,7 +152,7 @@ export const generateQuotePDF = (quote: Quote, profile: CompanyProfile = DEFAULT
     startY: attnY,
     margin: topMargin, didDrawPage: nextPage,
     theme: 'grid',
-    styles: { fontSize: 9, cellPadding: 1.8, lineColor: [150, 150, 150] },
+    styles: { fontSize: 9, cellPadding: 1.8, lineColor: [0, 0, 0], lineWidth: 0.2, textColor: [0, 0, 0] },
     body: [[
       { content: 'Kind Attention', styles: { fontStyle: 'bold' } }, quote.kindAttention || '-',
       { content: 'Email Id', styles: { fontStyle: 'bold' } }, quote.emailId || '-',
@@ -171,15 +171,15 @@ export const generateQuotePDF = (quote: Quote, profile: CompanyProfile = DEFAULT
     startY: y + 9,
     margin: topMargin, didDrawPage: nextPage,
     theme: 'grid',
-    head: [['S.No', 'Product / Material', 'Parameter', 'Method', 'Qty', 'Price per sample (INR)', 'Amount (INR)']],
+    head: [['S.No', 'Product / Material', 'Parameter', 'Method', 'Qty', 'Price per sample (INR)', 'Total Amount in INR']],
     body: (quote.tests as PdfTest[]).map((t, i) => [
       String(i + 1), t.productMaterial, t.testName, t.testMethod, String(t.quantity), inr(t.discountedPrice ?? t.unitPrice), inr(t.totalPrice)
     ]),
-    headStyles: { fillColor: [43, 76, 126], fontSize: 7.5 },
-    styles: { fontSize: 8, cellPadding: 1.8, lineColor: [150, 150, 150] },
+    headStyles: { fillColor: [255, 255, 255], textColor: [0, 0, 0], fontStyle: 'bold', halign: 'center', fontSize: 7.5 },
+    styles: { fontSize: 8, cellPadding: 1.8, lineColor: [0, 0, 0], lineWidth: 0.2, textColor: [0, 0, 0] },
     columnStyles: {
       0: { cellWidth: 10 }, 1: { cellWidth: 32 }, 2: { cellWidth: 36 }, 3: { cellWidth: 32 },
-      4: { cellWidth: 12, halign: 'right' }, 5: { cellWidth: 30, halign: 'right' }, 6: { cellWidth: 30, halign: 'right' }
+      4: { cellWidth: 12, halign: 'center' }, 5: { cellWidth: 30, halign: 'right' }, 6: { cellWidth: 30, halign: 'right' }
     }
   });
 
@@ -199,18 +199,14 @@ export const generateQuotePDF = (quote: Quote, profile: CompanyProfile = DEFAULT
 
   autoTable(doc, {
     startY: (doc as any).lastAutoTable.finalY + 4,
-    theme: 'plain',
-    margin: { left: W - 14 - 82, top: 40 }, didDrawPage: nextPage,
-    tableWidth: 82,
-    styles: { fontSize: 9, cellPadding: 1.4 },
-    columnStyles: { 1: { halign: 'right' } },
+    theme: 'grid',
+    margin: topMargin, didDrawPage: nextPage,
+    styles: { fontSize: 9, cellPadding: 1.6, lineColor: [0, 0, 0], lineWidth: 0.2, textColor: [0, 0, 0] },
+    columnStyles: { 0: { cellWidth: 'auto' }, 1: { cellWidth: 30, halign: 'right' } },
     body: summary.map(([k, v, bold]) => [
       { content: k, styles: { fontStyle: bold ? 'bold' : 'normal' } },
-      { content: v, styles: { fontStyle: bold ? 'bold' : 'normal' } }
-    ]),
-    didParseCell: (d) => {
-      if (d.row.index === summary.length - 1) d.cell.styles.fillColor = [235, 240, 248];
-    }
+      { content: v, styles: { fontStyle: bold ? 'bold' : 'normal', halign: 'right' } }
+    ])
   });
 
   y = (doc as any).lastAutoTable.finalY + 5;
@@ -225,9 +221,9 @@ export const generateQuotePDF = (quote: Quote, profile: CompanyProfile = DEFAULT
     startY: y + 8,
     margin: topMargin, didDrawPage: nextPage,
     theme: 'grid',
-    head: [['Terms and Conditions', '']],
-    headStyles: { fillColor: [43, 76, 126], fontSize: 9 },
-    styles: { fontSize: 8.5, cellPadding: 1.8, lineColor: [150, 150, 150] },
+    head: [[{ content: 'Terms and Conditions', colSpan: 2, styles: { halign: 'left' } }]],
+    headStyles: { fillColor: [255, 255, 255], textColor: [0, 0, 0], fontStyle: 'bold', halign: 'center', fontSize: 9 },
+    styles: { fontSize: 8.5, cellPadding: 1.8, lineColor: [0, 0, 0], lineWidth: 0.2, textColor: [0, 0, 0] },
     columnStyles: { 0: { cellWidth: 32, fontStyle: 'bold' } },
     body: termRows(quote)
   });
@@ -241,9 +237,9 @@ export const generateQuotePDF = (quote: Quote, profile: CompanyProfile = DEFAULT
     startY: bankY,
     margin: topMargin, didDrawPage: nextPage,
     theme: 'grid',
-    head: [['Bank Details', '']],
-    headStyles: { fillColor: [43, 76, 126], fontSize: 9 },
-    styles: { fontSize: 8.5, cellPadding: 1.8, lineColor: [150, 150, 150] },
+    head: [[{ content: 'Bank Details', colSpan: 2, styles: { halign: 'left' } }]],
+    headStyles: { fillColor: [255, 255, 255], textColor: [0, 0, 0], fontStyle: 'bold', halign: 'center', fontSize: 9 },
+    styles: { fontSize: 8.5, cellPadding: 1.8, lineColor: [0, 0, 0], lineWidth: 0.2, textColor: [0, 0, 0] },
     columnStyles: { 0: { cellWidth: 40, fontStyle: 'bold' } },
     body: bankRows(profile)
   });
@@ -253,9 +249,9 @@ export const generateQuotePDF = (quote: Quote, profile: CompanyProfile = DEFAULT
     startY: (doc as any).lastAutoTable.finalY + 6,
     margin: topMargin, didDrawPage: nextPage,
     theme: 'grid',
-    head: [['Company Details', '']],
-    headStyles: { fillColor: [43, 76, 126], fontSize: 9 },
-    styles: { fontSize: 9, cellPadding: 2, lineColor: [150, 150, 150] },
+    head: [[{ content: 'Company Details', colSpan: 2, styles: { halign: 'left' } }]],
+    headStyles: { fillColor: [255, 255, 255], textColor: [0, 0, 0], fontStyle: 'bold', halign: 'center', fontSize: 9 },
+    styles: { fontSize: 9, cellPadding: 2, lineColor: [0, 0, 0], lineWidth: 0.2, textColor: [0, 0, 0] },
     columnStyles: { 0: { cellWidth: 55, fontStyle: 'bold' } },
     body: companyRows(profile)
   });
