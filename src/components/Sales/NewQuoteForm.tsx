@@ -17,6 +17,7 @@ import {
 import { Quote, QuoteTest, LaboratoryTest, CustomerContact } from '../../types';
 import { mockTests } from '../../data/mockData';
 import { api, apiEnabled } from '../../services/api';
+import { useDepartments } from '../../hooks/useDepartments';
 import { useAuth } from '../../contexts/AuthContext';
 import { calculateTax, convertNumberToWords } from '../../utils/numberToWords';
 
@@ -67,9 +68,56 @@ const NewQuoteForm: React.FC<NewQuoteFormProps> = ({ isOpen, onClose, contacts, 
   // Test catalogue: from the server database when connected, otherwise the bundled prototype list
   const [catalogue, setCatalogue] = useState<LaboratoryTest[]>(apiEnabled ? [] : mockTests);
   // Reloaded every time the form opens, so tests added or changed in the Test Catalogue are always offered
+  const [canSaveToCatalogue, setCanSaveToCatalogue] = useState(false);
   useEffect(() => {
-    if (apiEnabled && isOpen) api.getTests().then(setCatalogue).catch(e => console.error('Could not load tests', e));
+    if (!apiEnabled || !isOpen) return;
+    api.getTests().then(setCatalogue).catch(e => console.error('Could not load tests', e));
+    api.getPublicSettings().then(s => setCanSaveToCatalogue(Boolean(s?.salesCanEditCatalogue)));
   }, [isOpen]);
+
+  // Typing a test straight into the quote (when it is not in the catalogue yet)
+  const departments = useDepartments();
+  const emptyCustom = { name: '', subcategory: '', methodology: '', unitPrice: '', turnaroundTime: '', sampleRequirements: '', department: '', save: true };
+  const [typing, setTyping] = useState(false);
+  const [custom, setCustom] = useState(emptyCustom);
+  const [customError, setCustomError] = useState<string | null>(null);
+  const [customBusy, setCustomBusy] = useState(false);
+
+  // With nothing in the catalogue yet, open the typing form straight away
+  useEffect(() => {
+    if (showTestSelector && catalogue.length === 0) setTyping(true);
+  }, [showTestSelector, catalogue.length]);
+
+  const addCustomTest = async () => {
+    setCustomError(null);
+    const price = Number(String(custom.unitPrice).replace(/[,₹\s]/g, ''));
+    if (!custom.name.trim()) return setCustomError('Enter the test name.');
+    if (custom.unitPrice.trim() === '' || !Number.isFinite(price) || price < 0) return setCustomError('Enter the price as a number, for example 7500.');
+    const days = Number(custom.turnaroundTime) || 0;
+    const dept = custom.department || state.selectedDepartment || departments[0] || '';
+
+    let test: LaboratoryTest = {
+      id: `custom-${Date.now()}`, name: custom.name.trim(), category: dept, subcategory: custom.subcategory.trim(), description: '',
+      unitPrice: price, turnaroundTime: days, accreditation: [], methodology: custom.methodology.trim(),
+      sampleRequirements: custom.sampleRequirements.trim(), isActive: true, popularity: 0, department: dept
+    };
+    if (apiEnabled && canSaveToCatalogue && custom.save) {
+      setCustomBusy(true);
+      try {
+        const created = await api.createTest({ ...test, department: dept });
+        test = created;
+        setCatalogue(prev => [...prev, created]);
+      } catch (error) {
+        setCustomError(error instanceof Error ? error.message : 'Could not save the test.');
+        return;
+      } finally {
+        setCustomBusy(false);
+      }
+    }
+    addTest(test);
+    setCustom(emptyCustom);
+    setTyping(false);
+  };
 
   const filteredTests = catalogue.filter(test => {
     const q = testSearchTerm.trim().toLowerCase();
@@ -561,6 +609,65 @@ const NewQuoteForm: React.FC<NewQuoteFormProps> = ({ isOpen, onClose, contacts, 
               {/* Test Selector */}
               {showTestSelector && (
                 <div className="border border-gray-200 rounded-lg p-4 bg-gray-50">
+                  {/* Type a test that is not in the list */}
+                  <div className="mb-4">
+                    {!typing ? (
+                      <button type="button" onClick={() => setTyping(true)}
+                        className="w-full py-2 px-3 border-2 border-dashed border-gray-300 rounded-lg text-gray-800 font-medium hover:border-gray-500 hover:bg-white">
+                        + Type a new test (not in the list)
+                      </button>
+                    ) : (
+                      <div className="p-4 bg-white border border-gray-300 rounded-lg space-y-3">
+                        <div className="font-medium text-gray-900">New test</div>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                          <div className="md:col-span-2">
+                            <label className="block text-sm text-gray-700 mb-1">Test / parameter name *</label>
+                            <input className="w-full px-3 py-2 border border-gray-300 rounded-lg" value={custom.name} onChange={e => setCustom({ ...custom, name: e.target.value })} placeholder="e.g. Protein" />
+                          </div>
+                          <div>
+                            <label className="block text-sm text-gray-700 mb-1">Price per batch (₹) *</label>
+                            <input className="w-full px-3 py-2 border border-gray-300 rounded-lg" inputMode="decimal" value={custom.unitPrice} onChange={e => setCustom({ ...custom, unitPrice: e.target.value })} placeholder="e.g. 7500" />
+                          </div>
+                          <div>
+                            <label className="block text-sm text-gray-700 mb-1">Department</label>
+                            <select className="w-full px-3 py-2 border border-gray-300 rounded-lg" value={custom.department || state.selectedDepartment || departments[0] || ''} onChange={e => setCustom({ ...custom, department: e.target.value })}>
+                              {departments.map(d => <option key={d} value={d}>{d}</option>)}
+                            </select>
+                          </div>
+                          <div>
+                            <label className="block text-sm text-gray-700 mb-1">Product / material</label>
+                            <input className="w-full px-3 py-2 border border-gray-300 rounded-lg" value={custom.subcategory} onChange={e => setCustom({ ...custom, subcategory: e.target.value })} placeholder="e.g. Bakery products" />
+                          </div>
+                          <div>
+                            <label className="block text-sm text-gray-700 mb-1">Test method / standard</label>
+                            <input className="w-full px-3 py-2 border border-gray-300 rounded-lg" value={custom.methodology} onChange={e => setCustom({ ...custom, methodology: e.target.value })} placeholder="e.g. Kjeldahl" />
+                          </div>
+                          <div>
+                            <label className="block text-sm text-gray-700 mb-1">Turnaround (working days)</label>
+                            <input className="w-full px-3 py-2 border border-gray-300 rounded-lg" inputMode="numeric" value={custom.turnaroundTime} onChange={e => setCustom({ ...custom, turnaroundTime: e.target.value })} placeholder="e.g. 8" />
+                          </div>
+                          <div>
+                            <label className="block text-sm text-gray-700 mb-1">Sample quantity needed</label>
+                            <input className="w-full px-3 py-2 border border-gray-300 rounded-lg" value={custom.sampleRequirements} onChange={e => setCustom({ ...custom, sampleRequirements: e.target.value })} placeholder="e.g. 500 g" />
+                          </div>
+                        </div>
+                        {apiEnabled && canSaveToCatalogue && (
+                          <label className="flex items-center text-sm text-gray-800">
+                            <input type="checkbox" className="mr-2" checked={custom.save} onChange={e => setCustom({ ...custom, save: e.target.checked })} />
+                            Also save it in my Test Catalogue, so I can pick it next time
+                          </label>
+                        )}
+                        {customError && <div className="flex items-center text-sm text-red-600"><AlertCircle className="h-4 w-4 mr-1" />{customError}</div>}
+                        <div className="flex gap-2">
+                          <button type="button" disabled={customBusy} onClick={addCustomTest} className="px-4 py-2 bg-black text-white rounded-lg disabled:opacity-50">
+                            {customBusy ? 'Saving…' : 'Add to this quote'}
+                          </button>
+                          <button type="button" onClick={() => { setTyping(false); setCustomError(null); }} className="px-4 py-2 border border-gray-300 rounded-lg">Cancel</button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
                   <div className="mb-4">
                     <div className="relative">
                       <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
@@ -577,7 +684,7 @@ const NewQuoteForm: React.FC<NewQuoteFormProps> = ({ isOpen, onClose, contacts, 
                   <div className="max-h-60 overflow-y-auto space-y-2">
                     {catalogue.length === 0 && (
                       <div className="p-4 text-sm text-gray-600 bg-white rounded-lg border border-gray-200">
-                        There are no tests in the catalogue yet. Close this form and open <b>Test Catalogue</b> in the menu to add your tests.
+                        Your Test Catalogue is empty. Use <b>+ Type a new test</b> above to add one now. To load many at once, close this form and use <b>Test Catalogue → Import from spreadsheet</b>.
                       </div>
                     )}
                     {catalogue.length > 0 && filteredTests.length === 0 && (
